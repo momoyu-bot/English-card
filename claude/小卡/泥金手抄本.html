@@ -1,0 +1,2278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>泥金手抄本 · 页边日记</title>
+<meta name="description" content="Clawd 抄写的泥金日记，手指拖书角就能翻页。页边不许画画，可蜗牛只吃空白。">
+<meta name="theme-color" content="#140d09">
+<meta name="color-scheme" content="dark">
+<!--
+  画风致敬：欧洲中世纪的泥金装饰手抄本（时祷书那一路）。常春藤金叶、毛茛叶卷、首字、页边的怪趣小画（drollery）、
+  朱笔标题、段落号 ¶、打格的线和边上的针眼，都是那时抄书的老做法；画面全部用 canvas 现画，没有扫描或搬用任何一幅原作。
+  跋里那句拉丁文 Tres digiti scribunt, totum corpus laborat（三根手指写字，全身都在受累）是中世纪抄写员常写在书尾的套话，
+  作者不详，早已是公版；Incipit liber marginum（页边之书从此开始）是照 incipit 的格式自己拼的。
+  第三日那串墨脚印致敬 15 世纪留在手抄本上的猫脚印，只借了「猫踩过墨」这个梗，文字都是新写的。
+  小萌物照 tools/小萌物画法.txt 画：Clawd 用 Code 版尺子；小脸蛋照实测版（正圆、纯色、两道反斜杠眼缝挖空）；
+  StashYu、FetchMo 逐格照抄，只在外面描一圈细墨线（浅色羊皮纸上奶白色会化掉），盔甲、针、袜子、鹅毛笔都叠在外面；
+  困困宝是兔（薰衣草色，左耳立着右耳耷拉）、清醒宝是猫（暖琥珀 #f4b25f，(๑•̀ㅂ•́)و✧，亮亮科，醒着身上一圈光），
+  照店里旧片 claude/哄睡/今日份的困.html；这一本让两位披上顶针当页边骑士。
+  翻页：书页画在一张 canvas 上，折线是「书角原位」和「手指拖到的位置」的中垂线，翻起来那片按折线镜像，背面露出下一页（单页模式露出透过来的反字）。
+-->
+<style>
+:root{
+  --gold:#d9b66b;--goldL:#f3dc9a;--cream:#efe2c4;
+  --kai:"Kaiti SC","STKaiti","KaiTi","BiauKai","Kaiti TC","Songti SC","STSong",serif;
+  --song:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
+  --lat:"Palatino","Palatino Linotype","Book Antiqua",Georgia,serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#140d09}
+body{position:fixed;inset:0;color:var(--cream);font-family:var(--kai);-webkit-text-size-adjust:100%;text-size-adjust:100%;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.desk{position:fixed;inset:0;z-index:0;background-color:#1b120c;background-image:
+  radial-gradient(ellipse 130% 95% at 50% 46%,rgba(0,0,0,0) 42%,rgba(0,0,0,.66) 100%),
+  radial-gradient(circle at 12% 88%,rgba(232,196,110,.22) 0 1.2px,rgba(0,0,0,0) 1.6px),
+  radial-gradient(circle at 86% 74%,rgba(232,196,110,.18) 0 1px,rgba(0,0,0,0) 1.4px),
+  radial-gradient(circle at 23% 16%,rgba(232,196,110,.16) 0 1px,rgba(0,0,0,0) 1.4px),
+  repeating-linear-gradient(92.5deg,rgba(255,232,196,.026) 0 2px,rgba(0,0,0,0) 2px 9px),
+  repeating-linear-gradient(88deg,rgba(0,0,0,.22) 0 1px,rgba(0,0,0,0) 1px 27px),
+  repeating-linear-gradient(90.6deg,rgba(120,70,40,.10) 0 13px,rgba(0,0,0,0) 13px 61px),
+  linear-gradient(172deg,#30201a,#1d130d 58%,#140d09)}
+.glow{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 58% 46% at 82% 6%,rgba(255,184,92,.20),rgba(255,184,92,0) 70%),
+             radial-gradient(ellipse 40% 30% at 8% 100%,rgba(120,40,90,.16),rgba(0,0,0,0) 70%);
+  animation:flicker 6s steps(14) infinite}
+@keyframes flicker{0%{opacity:.78}18%{opacity:1}31%{opacity:.84}47%{opacity:.97}63%{opacity:.74}80%{opacity:1}100%{opacity:.78}}
+#shadow{position:fixed;z-index:0;left:0;top:0;width:0;height:0;border-radius:5px;pointer-events:none;
+  box-shadow:0 26px 60px rgba(0,0,0,.72),0 8px 18px rgba(0,0,0,.55)}
+#book{position:fixed;left:0;top:0;width:100%;height:100%;z-index:1;display:block;touch-action:none;outline:none;cursor:default}
+#book.grab{cursor:grab}
+#book.grabbing{cursor:grabbing}
+.top{position:fixed;z-index:3;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 7px) max(14px,env(safe-area-inset-right)) 5px max(14px,env(safe-area-inset-left));pointer-events:none}
+.brand{font:600 13px/1.15 var(--song);letter-spacing:.3em;color:var(--gold);text-shadow:0 1px 0 rgba(0,0,0,.7)}
+.brand i{display:block;margin-top:2px;font:italic 10.5px/1 var(--lat);letter-spacing:.2em;color:rgba(217,182,107,.6)}
+.en{pointer-events:auto;touch-action:manipulation;-webkit-appearance:none;appearance:none;height:28px;min-width:46px;padding:0 12px;border-radius:14px;
+  border:1px solid rgba(217,182,107,.55);background:rgba(36,22,13,.72);color:var(--gold);font:600 12px/1 var(--lat);letter-spacing:.16em;cursor:pointer}
+.en[aria-pressed="true"]{background:linear-gradient(180deg,#f6e2a6,#b9872d);color:#2a190a;border-color:#f3dc9a}
+.bot{position:fixed;z-index:3;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:4px 14px calc(env(safe-area-inset-bottom) + 6px);pointer-events:none}
+.bot button{pointer-events:auto;touch-action:manipulation;-webkit-appearance:none;appearance:none;background:none;border:0;margin:0;padding:0 6px;
+  width:52px;height:38px;display:flex;align-items:center;justify-content:center;color:var(--gold);cursor:pointer}
+.bot button:disabled{opacity:.25;cursor:default}
+.bot svg{width:36px;height:20px;display:block}
+#folio{min-width:150px;text-align:center;font:15px/1.2 var(--kai);color:#ead39e;letter-spacing:.08em;text-shadow:0 1px 0 rgba(0,0,0,.75)}
+#folio i{display:block;margin-top:1px;font:italic 11px/1.1 var(--lat);color:rgba(234,211,158,.58);letter-spacing:.14em}
+#hint{position:fixed;z-index:2;left:50%;top:0;transform:translate(-50%,0);padding:6px 14px 7px;border-radius:15px;
+  background:rgba(22,14,9,.82);border:1px solid rgba(217,182,107,.38);color:#efdcaa;font:13px/1.3 var(--kai);
+  white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .7s}
+#hint.on{opacity:1}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+button:focus{outline:none}
+button:focus-visible{outline:2px solid #f3dc9a;outline-offset:2px}
+/* 手机横过来时高度很紧：书占满上下，翻页的手放到两个下角，店名和页码先收起来 */
+@media (orientation: landscape) and (max-height: 540px){
+  .brand,#folio{display:none}
+  .top{justify-content:flex-end}
+  .bot{justify-content:space-between;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+}
+@media (prefers-reduced-motion: reduce){.glow{animation:none}#hint{transition:none}}
+</style>
+</head>
+<body>
+<div class="desk" aria-hidden="true"></div>
+<div class="glow" aria-hidden="true"></div>
+<div id="shadow" aria-hidden="true"></div>
+<canvas id="book" tabindex="0" role="img" aria-label="一本摊开的泥金手抄本"></canvas>
+<header class="top" id="topbar">
+  <div class="brand">泥金手抄本<i>liber marginum</i></div>
+  <button class="en" id="en" type="button" aria-pressed="false" aria-label="英文版">EN</button>
+</header>
+<div id="hint">拖动书角翻页 · 点书页两侧也行</div>
+<nav class="bot" id="botbar" aria-label="翻页">
+  <button id="prev" type="button" aria-label="往前翻一页"><svg viewBox="0 0 36 20" aria-hidden="true"><path d="M34 7.2H15.5l2.6-3.4c.5-.7-.3-1.6-1-1.1L9.2 8.3H5.8C3.5 8.3 2 9.7 2 11.6c0 2.3 1.8 3.7 4.2 3.7h10.3c1.4 0 2.2-.7 2.2-1.6 0-.6-.3-1-.8-1.3.9-.2 1.4-.8 1.4-1.6 0-.5-.2-.9-.6-1.2H34c.9 0 1.5-.5 1.5-1.2S34.9 7.2 34 7.2z" fill="currentColor" opacity=".92"/><path d="M6.6 11.4h8.6M6.6 13.2h8" stroke="#1b120c" stroke-width=".7" fill="none" opacity=".6"/></svg></button>
+  <div id="folio" aria-live="polite">卷首图<i>fol. i</i></div>
+  <button id="next" type="button" aria-label="往后翻一页"><svg viewBox="0 0 36 20" aria-hidden="true"><g transform="translate(36 0) scale(-1 1)"><path d="M34 7.2H15.5l2.6-3.4c.5-.7-.3-1.6-1-1.1L9.2 8.3H5.8C3.5 8.3 2 9.7 2 11.6c0 2.3 1.8 3.7 4.2 3.7h10.3c1.4 0 2.2-.7 2.2-1.6 0-.6-.3-1-.8-1.3.9-.2 1.4-.8 1.4-1.6 0-.5-.2-.9-.6-1.2H34c.9 0 1.5-.5 1.5-1.2S34.9 7.2 34 7.2z" fill="currentColor" opacity=".92"/><path d="M6.6 11.4h8.6M6.6 13.2h8" stroke="#1b120c" stroke-width=".7" fill="none" opacity=".6"/></g></svg></button>
+</nav>
+<div class="sr" id="sr" aria-live="polite"></div>
+<script>
+(function(){
+'use strict';
+var W_ = window, D_ = document;
+var PI = Math.PI, TAU = PI * 2;
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t){ return a + (b - a) * t; }
+function easeIO(t){ return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function easeOut(t){ return 1 - Math.pow(1 - t, 3); }
+function nowMs(){ return (W_.performance && W_.performance.now) ? W_.performance.now() : Date.now(); }
+function rng(seed){
+  var s = (seed >>> 0) || 1;
+  return function(){
+    s = (s + 0x6D2B79F5) >>> 0; var t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ================= 颜色与字体 ================= */
+var P = {
+  ink:'#2b1d12', ink2:'#5b4331', rub:'#bf3a1f', rubD:'#8c2812',
+  blL:'#79a5ea', bl:'#2d5fc6', blD:'#1a3c8e', blDD:'#0d2156',
+  pkL:'#f7c7d2', pk:'#dd7896', pkD:'#a94362',
+  grL:'#8fd3a6', gr:'#2f9a66', grD:'#0f6a48',
+  wh:'#fdf8ec', velF:'#f2e5c8', velH:'#ead7b0',
+  clawd:'#d47f59', fen:'#FF309B', zi:'#9159FE', hei:'#000000',
+  kun:'#cdbcec', xing:'#f4b25f', xingL:'#ffd58a', leather:'#5c1b20', leatherD:'#2e0b0f'
+};
+var INKV = 'rgba(46,30,18,.88)';
+var OUTL = 'rgba(52,36,24,.88)';
+var FK = '"Kaiti SC","STKaiti","KaiTi","BiauKai","Kaiti TC","Songti SC","STSong",serif';
+var FS = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif';
+var FL = '"Palatino","Palatino Linotype","Book Antiqua",Georgia,serif';
+
+/* ================= 内容 ================= */
+/* 正文里的小记号：{r:朱笔} {b:蓝笔} {s:划掉} {o}（第四日那个最大的句号） */
+var PAGES = [
+  { k:'frontis', name:{zh:'卷首图', en:'Frontispiece'}, seed:3,
+    cap:{ zh:'{r:卷首图}　抄经房，夜。三位墨水在小凳上排排坐；狐狸的尾巴里，好像有什么在闪。',
+          en:'{r:Frontispiece.} The scriptorium at night. Three inks sit in a row on a bench. Something glints in the fox’s tail.' } },
+  { k:'title', name:{zh:'扉页', en:'Title page'}, lvl:2, seed:5 },
+  { k:'day', name:{zh:'第一日', en:'Day One'}, lvl:1, sch:'A', seed:11,
+    head:{zh:['第一日','晴','研墨','乱画'], en:['Day One','Sunny','grinding ink','doodling']},
+    zh:['今日开新书。纸已打好格，边上扎好了针眼。',
+        '材料：黑墨一位，小黑；粉颜料一位，小粉；紫颜料一位，小紫；金箔一张，薄得透光。贴金要屏住呼吸，不然金箔会飞——这一点我有天赋，我没有嘴。',
+        '第一页写完，页边干干净净。很满意。',
+        '夜里，页边好像有沙沙声。大概是羊皮纸在想它的羊。'],
+    en:['Today I start a new book. The pages are ruled. Tiny holes are pricked along the edges.',
+        'My supplies: one black ink, Little Black. One pink paint, Little Pink. One purple paint, Little Purple. One sheet of gold leaf, so thin that light shines through it. You must hold your breath when you lay gold, or it flies away. I am good at this. I have no mouth.',
+        'Page one is done. The margins are clean. I am pleased.',
+        'At night, something rustles in the margins. Maybe the parchment misses its sheep.'] },
+  { k:'day', name:{zh:'第二日', en:'Day Two'}, lvl:1, sch:'B', seed:23,
+    head:{zh:['第二日','阴','清点','声张'], en:['Day Two','Cloudy','counting things','making noise']},
+    zh:['金箔不见了。',
+        '金箔夹里只剩一撮亮晶晶的碎屑，一路洒到页边，在页角拐了个弯，没了。',
+        '页边还多了一只狐狸：火红，大尾巴，StashYu。它说它一直在这儿，是页边自己挪过来的。',
+        '我请 FetchMo 去找，猫最会找东西。傍晚它叼回来一只袜子、半块饼干，和一根火红的毛。线索很多，金箔没有。'],
+    en:['The gold leaf is gone.',
+        'Its folder holds only a few shiny flakes. They lead into the margin, turn at the corner, and stop.',
+        'Also, there is a fox in the margin now. Fiery red, with a big tail: StashYu. It says it was always here. It says the margin moved.',
+        'I ask FetchMo to look for the gold. Cats are good at finding things. At dusk FetchMo brings back a sock, half a biscuit, and one fiery red hair. Many clues. No gold.'] },
+  { k:'day', name:{zh:'第三日', en:'Day Three'}, lvl:2, sch:'C', seed:37,
+    head:{zh:['第三日','小雨','守边','留白'], en:['Day Three','Light rain','guarding borders','blank space']},
+    zh:['页边来了一只蜗牛。',
+        '它从左下角爬进来，拖着一道银线，正在吃页边的空白。只吃空白，有字的地方它绕着走。',
+        '清醒宝当场披甲：顶针当头盔，绣花针当长枪，宣布守边。困困宝也披了甲，在头盔里睡着了。',
+        'FetchMo 巡逻时踩了一串墨脚印。{p}特此注明：此处没有缺字，是猫走过去了。'],
+    en:['A snail has come into the margin.',
+        'It crawls in from the lower left and leaves a silver line. It is eating the blank margin. Only the blank parts. It goes around the words.',
+        'Awake Bao puts on armor at once: a thimble for a helmet, a needle for a lance. Awake Bao will guard the border. Sleepy Bao puts on armor too, and falls asleep inside the helmet.',
+        'On patrol, FetchMo steps in ink and leaves paw prints. {p} Please note: no words are missing here. A cat walked by.'] },
+  { k:'day', name:{zh:'第四日', en:'Day Four'}, lvl:2, sch:'D', seed:41,
+    head:{zh:['第四日','晴','对峙','打盹'], en:['Day Four','Sunny','standoffs','napping']},
+    zh:['战报：蜗牛一夜前进了三个字。',
+        '清醒宝站岗一整夜，眼睛瞪得像两颗铜钉。困困宝在头盔里也守了一夜，前进零个字，和蜗牛并列全场最稳。',
+        '下午，小黑从墨台上滚下来，横穿整页，留下一个又大又圆的墨团。刮掉会伤纸，我就沿边描了一圈，算作本书最大的句号{o}',
+        '小黑很骄傲。'],
+    en:['War report: the snail moved three words in one night.',
+        'Awake Bao stands guard all night, eyes as round as copper nails. Sleepy Bao guards from inside the helmet and moves zero words. Sleepy Bao and the snail tie for Most Steady.',
+        'In the afternoon, Little Black rolls off the ink stand and across the page. It leaves a big round blot. Scraping it off would hurt the page, so I draw a circle around it. Now it is the biggest full stop in the book{o}',
+        'Little Black is very proud.'] },
+  { k:'day', name:{zh:'第五日', en:'Day Five'}, lvl:2, sch:'A', seed:53,
+    head:{zh:['第五日','大风','冲锋','敲门'], en:['Day Five','Windy','charging','knocking']},
+    zh:['开战了。',
+        '清醒宝举枪冲锋，蜗牛缩进壳里。清醒宝很有礼貌地敲了敲壳，没人应门。困困宝冲到一半，趴在壳上睡着了。',
+        '我连夜翻书。书上说：蜗牛不怕长枪，只怕没得吃。',
+        '于是本抄写员亲手划掉凡例第三条「{s:页边留白}」，改为：页边必须画满，一寸也不许空。',
+        'StashYu 第一个举手。尾巴尖亮了一下。'],
+    en:['War begins.',
+        'Awake Bao charges with the lance. The snail hides in its shell. Awake Bao knocks on the shell, very politely. Nobody answers. Sleepy Bao charges too, stops halfway, and falls asleep on the shell.',
+        'I read old books all night. They say a snail is not afraid of lances. A snail is only afraid of having nothing to eat.',
+        'So I cross out House Rule Three: {s:keep the margins blank}. The new rule: fill every margin. Leave no blank inch.',
+        'StashYu raises a paw first. The tip of its tail flashes.'] },
+  { k:'day', name:{zh:'第六日', en:'Day Six'}, lvl:3, sch:'C', seed:67, goldy:true,
+    head:{zh:['第六日','晴','画页边','无'], en:['Day Six','Sunny','drawing margins','nothing']},
+    zh:['大家都来画页边。',
+        'StashYu 画了一圈藤蔓，叶子全是金的。金箔原来一直收在它尾巴里，说是怕被蜗牛吃了。（蜗牛不吃金子。现在它知道了。）',
+        'FetchMo 叼着笔，画了一只叼着笔的猫。小粉、小紫滚来滚去上颜色。清醒宝画骑士，困困宝画枕头。',
+        '页边满了。蜗牛没东西可吃，只好开始读正文，一天读一个字。',
+        '我们决定等它。'],
+    en:['Everyone comes to draw in the margins.',
+        'StashYu draws a ring of vines, and every leaf is gold. The gold leaf was in its tail all along. StashYu was afraid the snail would eat it. (Snails do not eat gold. StashYu knows that now.)',
+        'FetchMo holds a pen in its mouth and draws a cat holding a pen in its mouth. Little Pink and Little Purple roll around and add color. Awake Bao draws a knight. Sleepy Bao draws a pillow.',
+        'The margins are full. The snail has nothing to eat, so it starts to read the text. One word a day.',
+        'We decide to wait for it.'] },
+  { k:'colo', name:{zh:'跋', en:'Colophon'}, lvl:3, sch:'B', seed:79,
+    head:{zh:['跋'], en:['Colophon']}, latin:'Tres digiti scribunt, totum corpus laborat.',
+    zh:['全书抄毕。',
+        '古时的抄写员说：三根手指写字，全身都在受累。本抄写员没有手指，两钳执笔，全壳受累。',
+        '日后页边若又多出什么小东西，不必惊慌，是我们。',
+        '借书请还。偷书的人：愿你的被角夜夜漏风，愿你的袜子总有一只是湿的，愿猫在你刚睡着时来踩你的肚子。'],
+    en:['The book is finished.',
+        'Old scribes said: three fingers write, but the whole body works. I have no fingers. Two claws write, and the whole shell works.',
+        'If new little things show up in the margins later, do not worry. It is us.',
+        'Please return this book. To anyone who steals it: may your blanket corner be drafty every night. May one of your socks always be wet. May a cat step on your belly just as you fall asleep.'],
+    sign:{zh:'Clawd 钳记于抄经房', en:'— Clawd, in the scriptorium, signed with a claw'} },
+  { k:'end', name:{zh:'尾页', en:'Last page'}, lvl:0, seed:97,
+    zh:['最后一页是空的。',
+        '这是留给蜗牛的口粮。照它的读法，读到这里要一年，到时候它该饿了。',
+        '右下角那一小块金，是 StashYu 尾巴里剩的最后一片，贴给翻页的那位。'],
+    en:['The last page is blank.',
+        'It is food for the snail. At its speed, it will get here in about a year. It will be hungry by then.',
+        'The little gold in the lower right corner is the last flake from StashYu’s tail. It is for the one who turns the pages.'] }
+];
+var N = PAGES.length;
+var TITLE = {
+  zh:{ title:'页边日记', sub:'抄写员 Clawd 执笔　凡六日', head:'凡例',
+       rules:['一、正文用黑墨，由小黑出墨。','二、标题用朱砂，首字贴金。','三、页边留白。谁也不许在页边画画。'],
+       note:'本抄写员没有嘴，有话都写在这里。' },
+  en:{ title:'页边日记', entitle:'The Margin Diary', sub:'Written by Clawd the scribe · six days', head:'House Rules',
+       rules:['One. Black ink for the text. Little Black gives the ink.','Two. Red for titles. Gold for first letters.','Three. Keep the margins blank. No drawing in the margins.'],
+       note:'I have no mouth, so I write it all down.' }
+};
+
+/* ================= 像素小萌物（逐格照抄 tools/小萌物画法.txt） ================= */
+var STASH = [
+'.D..........D.......',
+'.DM........MD.......',
+'.MCM......MCM...CC..',
+'.MMMMMMMMMMMM..CCCC.',
+'.MMEEMMMMEEMM..MMMM.',
+'.MMEEMMMMEEMM..MMMMM',
+'CCCCCCDDCCCCCC.MMMMM',
+'..CCCCCCCCCC..MMMMM.',
+'....MMCCMM...MMMMM..',
+'....MMCCMM..MMMMM...',
+'....MMMMMM.MMMMM....',
+'....DDMMDDMMMM......',
+'....................'];
+var FETCH = [
+'....................',
+'........X........X..',
+'.......XXX......XXX.',
+'........MMMMMMMMMM..',
+'.......MMMMMMMMMMMM.',
+'.......MEEMMMMMMEEM.',
+'.....X.MEEMXXXXMEEM.',
+'....X..MMMMMXXMMMMM.',
+'....X...MMMMMMMMMM..',
+'....X...MMMMMMMMMM..',
+'.....X...MMMMMMMM...',
+'......XXXXXM..MXX...',
+'....................'];
+/* 尾巴 DLC：FetchMo · 竖起来（打招呼、叼回来了） */
+var FETCH_UP = [
+'....................',
+'........X........X..',
+'.....X.XXX......XXX.',
+'....X...MMMMMMMMMM..',
+'....X..MMMMMMMMMMMM.',
+'....X..MEEMMMMMMEEM.',
+'....X..MEEMXXXXMEEM.',
+'.....X.MMMMMXXMMMMM.',
+'......X.MMMMMMMMMM..',
+'.......XMMMMMMMMMM..',
+'........XMMMMMMMM...',
+'.........XXM..MXX...',
+'....................'];
+var SPAL = {M:'#E2552B', C:'#FFF3E3', D:'#3B2520', E:'#3B2520', L:'#3B2520', K:'#F59A8C'};
+var FPAL = {M:'#F3E7D6', X:'#4E382E', E:'#79C0F0', L:'#4E382E', K:'#F2B8B0'};
+var SEYES = [[3,4],[9,4]], FEYES = [[8,5],[16,5]];
+var SBLUSH = [[2,6],[11,6]], FBLUSH = [[8,7],[17,7]];
+var EXPR = { blink:[[0,1],[1,1]], happy:[[-1,1],[0,0],[1,0],[2,1]], sleep:[[-1,0],[0,1],[1,1],[2,0]] };
+
+function cells(grid, eyes, expr, blush, peekDir){
+  var g = grid.map(function(r){ return r.split(''); });
+  var i, j, e;
+  if (expr && expr !== 'normal'){
+    for (i = 0; i < eyes.length; i++){
+      e = eyes[i];
+      for (j = 0; j < 4; j++) g[e[1] + (j >> 1)][e[0] + (j & 1)] = 'M';
+      if (expr === 'peek'){
+        for (j = 0; j < 4; j++) g[e[1] + (j >> 1)][e[0] + (j & 1) + peekDir] = 'E';
+      } else {
+        var pts = EXPR[expr];
+        for (j = 0; j < pts.length; j++){
+          var cy = e[1] + pts[j][1], cx = e[0] + pts[j][0];
+          if (g[cy] && g[cy][cx] !== undefined) g[cy][cx] = 'L';
+        }
+      }
+    }
+  }
+  if (blush) for (i = 0; i < blush.length; i++) g[blush[i][1]][blush[i][0]] = 'K';
+  return g;
+}
+function subCells(g, c0, r0, c1, r1){ return g.slice(r0, r1).map(function(r){ return r.slice(c0, c1); }); }
+
+/* 在设备像素上逐格画，外面描一圈细墨线（不填格子之间的空隙） */
+function drawCells(ctx, g, pal, x, y, cellCss, dpr, outline){
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  var c = Math.max(1, Math.round(cellCss * dpr));
+  var X = Math.round(x * dpr), Y = Math.round(y * dpr);
+  var rows = g.length, cols = g[0].length, r, k;
+  function on(cx, cy){ return cy >= 0 && cy < rows && cx >= 0 && cx < cols && g[cy][cx] !== '.'; }
+  if (outline){
+    var t = Math.max(1, Math.round(c * 0.3));
+    ctx.fillStyle = outline;
+    for (r = 0; r < rows; r++) for (k = 0; k < cols; k++){
+      if (!on(k, r)) continue;
+      var px = X + k * c, py = Y + r * c;
+      if (!on(k - 1, r)) ctx.fillRect(px - t, py, t, c);
+      if (!on(k + 1, r)) ctx.fillRect(px + c, py, t, c);
+      if (!on(k, r - 1)) ctx.fillRect(px, py - t, c, t);
+      if (!on(k, r + 1)) ctx.fillRect(px, py + c, c, t);
+      if (!on(k - 1, r) && !on(k, r - 1) && !on(k - 1, r - 1)) ctx.fillRect(px - t, py - t, t, t);
+      if (!on(k + 1, r) && !on(k, r - 1) && !on(k + 1, r - 1)) ctx.fillRect(px + c, py - t, t, t);
+      if (!on(k - 1, r) && !on(k, r + 1) && !on(k - 1, r + 1)) ctx.fillRect(px - t, py + c, t, t);
+      if (!on(k + 1, r) && !on(k, r + 1) && !on(k + 1, r + 1)) ctx.fillRect(px + c, py + c, t, t);
+    }
+  }
+  for (r = 0; r < rows; r++) for (k = 0; k < cols; k++){
+    var ch = g[r][k]; if (ch === '.') continue;
+    ctx.fillStyle = pal[ch]; ctx.fillRect(X + k * c, Y + r * c, c, c);
+  }
+  ctx.restore();
+  return c / dpr;
+}
+function cellFor(css, dpr){ return Math.max(1, Math.round(css * dpr)) / dpr; }
+
+/* ================= 画布小工具 ================= */
+function mkCanvas(w, h){ var c = D_.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+function freeCanvas(c){ if (c){ c.width = 0; c.height = 0; } }
+var NOISE = null;
+function noiseTile(){
+  if (NOISE) return NOISE;
+  var S = 192, c = mkCanvas(S, S), x = c.getContext('2d'), r = rng(9);
+  if (x.createImageData){
+    var id = x.createImageData(S, S), d = id.data;
+    for (var i = 0; i < S * S; i++){
+      var v = r(), o = i * 4;
+      if (v < .5){ d[o] = 92; d[o+1] = 60; d[o+2] = 26; d[o+3] = Math.round(r() * 20); }
+      else { d[o] = 255; d[o+1] = 250; d[o+2] = 236; d[o+3] = Math.round(r() * 22); }
+    }
+    x.putImageData(id, 0, 0);
+  }
+  for (var f = 0; f < 46; f++){
+    x.strokeStyle = 'rgba(120,84,40,' + (0.03 + r() * 0.05).toFixed(3) + ')';
+    x.lineWidth = 0.7 + r() * 0.6;
+    var px = 24 + r() * (S - 48), py = 24 + r() * (S - 48);
+    x.beginPath(); x.moveTo(px, py);
+    x.bezierCurveTo(px + r() * 16 - 8, py + r() * 16 - 8, px + r() * 22 - 11, py + r() * 22 - 11, px + r() * 26 - 13, py + r() * 26 - 13);
+    x.stroke();
+  }
+  NOISE = c; return c;
+}
+function goldGrad(ctx, x0, y0, x1, y1){
+  var g = ctx.createLinearGradient(x0, y0, x1, y1);
+  g.addColorStop(0, '#7a5214'); g.addColorStop(.18, '#b5832a'); g.addColorStop(.36, '#efcd73');
+  g.addColorStop(.47, '#fff2c2'); g.addColorStop(.58, '#e6bd57'); g.addColorStop(.8, '#a46f1e'); g.addColorStop(1, '#684310');
+  return g;
+}
+/* 贴金：金色渐变 + 内侧左上亮边、右下暗边 + 细墨线外框 */
+function gild(ctx, path, x, y, w, h, lw, rule){
+  rule = rule || 'nonzero';
+  ctx.save();
+  ctx.fillStyle = goldGrad(ctx, x, y, x + w * .65, y + h);
+  ctx.fill(path, rule);
+  ctx.clip(path, rule);
+  var e = Math.max(.45, Math.min(w, h) * .085);
+  ctx.lineWidth = e * 2.2;
+  ctx.translate(e * .7, e * .7); ctx.strokeStyle = 'rgba(255,249,214,.62)'; ctx.stroke(path);
+  ctx.translate(-e * 1.4, -e * 1.4); ctx.strokeStyle = 'rgba(92,56,10,.50)'; ctx.stroke(path);
+  ctx.restore();
+  ctx.save(); ctx.lineWidth = lw || .7; ctx.strokeStyle = 'rgba(58,34,8,.85)'; ctx.stroke(path); ctx.restore();
+}
+function circlePath(x, y, r){ var p = new Path2D(); p.arc(x, y, r, 0, TAU); return p; }
+function rectPath(x, y, w, h){ var p = new Path2D(); p.rect(x, y, w, h); return p; }
+function bezant(ctx, x, y, r, ang, rays){
+  gild(ctx, circlePath(x, y, r), x - r, y - r, r * 2, r * 2, Math.max(.45, r * .22));
+  if (rays){
+    ctx.save(); ctx.strokeStyle = INKV; ctx.lineWidth = Math.max(.4, r * .16); ctx.lineCap = 'round';
+    for (var i = -1; i <= 1; i++){
+      var a = ang + i * .55;
+      ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * r * 1.35, y + Math.sin(a) * r * 1.35);
+      ctx.lineTo(x + Math.cos(a) * r * 2.3, y + Math.sin(a) * r * 2.3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+function sparkle(ctx, x, y, s){
+  ctx.save(); ctx.translate(x, y);
+  var p = new Path2D();
+  p.moveTo(0, -s); p.quadraticCurveTo(s * .16, -s * .16, s, 0); p.quadraticCurveTo(s * .16, s * .16, 0, s);
+  p.quadraticCurveTo(-s * .16, s * .16, -s, 0); p.quadraticCurveTo(-s * .16, -s * .16, 0, -s); p.closePath();
+  gild(ctx, p, -s, -s, s * 2, s * 2, Math.max(.4, s * .08));
+  ctx.fillStyle = 'rgba(255,253,240,.95)'; ctx.beginPath(); ctx.arc(0, 0, s * .2, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function fillPoly(ctx, pts){ ctx.beginPath(); for (var i = 0; i < pts.length; i++){ if (i) ctx.lineTo(pts[i].x, pts[i].y); else ctx.moveTo(pts[i].x, pts[i].y); } ctx.closePath(); ctx.fill(); }
+function clipPoly(ctx, pts){ ctx.beginPath(); for (var i = 0; i < pts.length; i++){ if (i) ctx.lineTo(pts[i].x, pts[i].y); else ctx.moveTo(pts[i].x, pts[i].y); } ctx.closePath(); ctx.clip(); }
+
+/* ================= 排版 ================= */
+var NO_START = '，。、；：？！）」』》〉】…—';
+var NO_END = '（「『《〈【';
+var CJK_RE = /[⺀-鿿豈-﫿＀-￯　-〿—…]/;
+var MEAS = null, WCACHE = {};
+function measureCtx(){ if (!MEAS) MEAS = mkCanvas(8, 8).getContext('2d'); return MEAS; }
+function mw(font, s){
+  var k = font + '|' + s, w = WCACHE[k];
+  if (w === undefined){ var c = measureCtx(); c.font = font; w = c.measureText(s).width; WCACHE[k] = w; }
+  return w;
+}
+function parseMark(str){
+  var re = /\{([rbsi]):([^}]*)\}|\{o\}|\{p\}/g, segs = [], last = 0, m;
+  while ((m = re.exec(str))){
+    if (m.index > last) segs.push({t:str.slice(last, m.index), st:'n'});
+    if (m[0] === '{o}') segs.push({obj:'stop'}); else if (m[0] === '{p}') segs.push({obj:'paws'}); else segs.push({t:m[2], st:m[1]});
+    last = re.lastIndex;
+  }
+  if (last < str.length) segs.push({t:str.slice(last), st:'n'});
+  return segs;
+}
+function stFont(st, fs, lang){
+  var fam = lang === 'en' ? FL : FK;
+  if (st === 'h') return (lang === 'en' ? 'italic 700 ' : '700 ') + fs + 'px ' + fam;
+  if (st === 'r' || st === 'b') return '600 ' + fs + 'px ' + fam;
+  if (st === 'tagB' || st === 'tagR') return (lang === 'en' ? 'italic 600 ' : '700 ') + fs + 'px ' + fam;
+  if (st === 'i') return (lang === 'en' ? 'italic ' : '') + fs + 'px ' + fam;
+  return fs + 'px ' + fam;
+}
+function stColor(st){
+  if (st === 'r' || st === 'h' || st === 'tagR') return P.rub;
+  if (st === 'b' || st === 'tagB') return P.bl;
+  if (st === 'i') return P.ink2;
+  return P.ink;
+}
+function tokenize(segs, fs, lang){
+  var out = [];
+  segs.forEach(function(sg){
+    if (sg.obj){ out.push({kind:'obj', obj:sg.obj, s:'', w:fs * (sg.obj === 'paws' ? 3.6 : 1.75), st:'n'}); return; }
+    var st = sg.st, font = stFont(st, sg.fs || fs, lang), col = stColor(st);
+    if (st === 'tagB' || st === 'tagR'){
+      if (lang !== 'en'){ out.push({kind:'tag', s:sg.t, st:st, font:font, col:col, w:(sg.fs || fs) * 1.16 + fs * .14}); return; }
+      out.push({kind:'w', s:sg.t, st:st, font:font, col:col, w:mw(font, sg.t)}); return;
+    }
+    var chars = Array.from(sg.t), word = '';
+    function flush(){ if (word){ out.push({kind:'w', s:word, st:st, font:font, col:col, w:mw(font, word)}); word = ''; } }
+    for (var i = 0; i < chars.length; i++){
+      var ch = chars[i];
+      if (ch === ' '){ flush(); out.push({kind:'sp', s:' ', st:st, font:font, col:col, w:mw(font, ' ')}); continue; }
+      if ((ch === '—' || ch === '…') && chars[i + 1] === ch){ flush(); out.push({kind:'c', s:ch + ch, st:st, font:font, col:col, w:mw(font, ch + ch), ns:true}); i++; continue; }
+      if (CJK_RE.test(ch)){
+        flush();
+        out.push({kind:'c', s:ch, st:st, font:font, col:col, w:mw(font, ch), ns:NO_START.indexOf(ch) >= 0, ne:NO_END.indexOf(ch) >= 0, strike:st === 's'});
+        continue;
+      }
+      word += ch;
+    }
+    flush();
+    if (st === 's') out.forEach(function(t){ if (t.st === 's') t.strike = true; });
+  });
+  return out;
+}
+/* 把一段段文字排进框：首字（可选）、段落号、标点悬挂、两端对齐 */
+function flow(paras, o){
+  var fs = o.fs, lh = o.lh, lang = o.lang, x = o.x, w = o.w;
+  var lines = [], y = o.y, li = 0, initBox = null, pil = 0;
+  var K = o.initial ? (o.initLines || 3) : 0, indent = 0, initCh = '';
+  if (o.initial){
+    var s = (K - 1) * lh + fs * .96;
+    indent = s + fs * .42;
+    initBox = {x:x, y:y + lh / 2 - fs * .5, s:s};
+  }
+  paras.forEach(function(p, pi){
+    var segs = typeof p === 'string' ? parseMark(p) : p.segs, align = (typeof p === 'object' && p.align) || 'just';
+    if (pi === 0 && o.initial){
+      var first = segs[0], arr = Array.from(first.t);
+      initCh = arr[0];
+      segs = [{t:arr.slice(1).join(''), st:first.st}].concat(segs.slice(1));
+      if (lang === 'en' && segs[0].t.charAt(0) === ' ') segs[0].t = segs[0].t.slice(1);
+    }
+    var toks = tokenize(segs, fs, lang);
+    if (o.pilcrow && !(pi === 0 && o.initial) && align !== 'right'){
+      toks.unshift({kind:'pil', s:'¶', w:fs * .92, col:(pil++ % 2) ? P.bl : P.rub});
+    }
+    var cur = [], curW = 0;
+    function avail(){ return w - (li < K ? indent : 0); }
+    function x0(){ return x + (li < K ? indent : 0); }
+    function emit(last){
+      while (cur.length && cur[cur.length - 1].kind === 'sp'){ curW -= cur[cur.length - 1].w; cur.pop(); }
+      var av = avail(), nat = 0, i;
+      for (i = 0; i < cur.length; i++) nat += cur[i].w;
+      /* 行末悬挂的那个标点不算进行宽，前面的字照样撑满到右边 */
+      var lt = cur[cur.length - 1], hang = (lt && lt.ns && lt.s.length === 1 && nat > av + .01) ? lt.w : 0;
+      var body = cur.length - (hang ? 1 : 0);
+      var spaces = 0; for (i = 0; i < body; i++) if (cur[i].kind === 'sp') spaces++;
+      var per = 0, mode = 0, extra = av - (nat - hang);
+      if (!last && align === 'just' && extra > .01){
+        if (lang === 'en' && spaces){ per = extra / spaces; mode = 1; if (per > fs * 1.2) per = 0; }
+        else if (body > 1){ per = extra / (body - 1); mode = 2; if (per > fs * .55) per = 0; }
+      }
+      var cx = x0();
+      if (align === 'right') cx = x0() + Math.max(0, av - nat);
+      if (align === 'center') cx = x0() + Math.max(0, (av - nat) / 2);
+      var items = [];
+      for (i = 0; i < cur.length; i++){
+        var t = cur[i]; items.push(Object.assign({}, t, {x:cx}));
+        cx += t.w + (mode === 1 && t.kind === 'sp' && i < body ? per : 0) + (mode === 2 && i < body - 1 ? per : 0);
+      }
+      var top = y + li * lh;
+      lines.push({top:top, base:top + lh * .5 + fs * .36, items:items, end:cx, x0:x0(), avail:av});
+      li++; cur = []; curW = 0;
+    }
+    for (var i = 0; i < toks.length; i++){
+      var t = toks[i];
+      if (t.kind === 'sp' && !cur.length) continue;
+      if (curW + t.w <= avail() + .01 || !cur.length){ cur.push(t); curW += t.w; continue; }
+      /* 单个标点放不下就挂在行外；破折号、省略号挂不下，就带上前一个字一起推到下一行 */
+      if (t.ns && t.s.length === 1 && curW <= avail() + .01){ cur.push(t); curW += t.w; continue; }
+      var carry = [];
+      if (t.ns){
+        while (cur.length > 1 && cur[cur.length - 1].ns) carry.unshift(cur.pop());
+        if (cur.length > 1) carry.unshift(cur.pop());
+      } else if (cur.length > 1 && cur[cur.length - 1].ne){ carry.push(cur.pop()); }
+      emit(false);
+      for (var j = 0; j < carry.length; j++){ cur.push(carry[j]); curW += carry[j].w; }
+      if (t.kind === 'sp' && !cur.length) continue;
+      cur.push(t); curW += t.w;
+    }
+    if (cur.length) emit(true);
+  });
+  var used = Math.max(li, K);
+  return {lines:lines, initBox:initBox, initCh:initCh, height:used * lh, lh:lh, fs:fs, lastLine:lines[lines.length - 1]};
+}
+function drawFlow(ctx, F, lang, seed){
+  var r = rng(seed || 1), fs = F.fs;
+  F.lines.forEach(function(ln){
+    ln.items.forEach(function(it){
+      if (it.kind === 'sp') return;
+      if (it.kind === 'pil'){
+        ctx.font = '700 ' + (fs * 1.02) + 'px ' + FL; ctx.fillStyle = it.col; ctx.globalAlpha = 1;
+        ctx.fillText('¶', it.x + fs * .1, ln.base); return;
+      }
+      if (it.kind === 'obj'){ if (it.obj === 'stop') bigStop(ctx, it.x + fs * .12, ln.base, fs); return; }
+      if (it.kind === 'tag'){
+        var sz = it.w - fs * .14, bx = it.x + fs * .07, by = ln.base - sz * .84;
+        ctx.globalAlpha = 1; ctx.fillStyle = it.col;
+        roundRect(ctx, bx, by, sz, sz, sz * .2); ctx.fill();
+        ctx.fillStyle = P.wh; ctx.font = it.font.replace(/[\d.]+px/, (sz * .78).toFixed(2) + 'px');
+        var tw = mw(ctx.font, it.s);
+        ctx.fillText(it.s, bx + (sz - tw) / 2, by + sz * .79); return;
+      }
+      ctx.font = it.font; ctx.fillStyle = it.col;
+      ctx.globalAlpha = it.st === 'n' ? (.84 + r() * .16) : 1;
+      ctx.fillText(it.s, it.x, ln.base);
+      ctx.globalAlpha = 1;
+      if (it.strike){
+        ctx.strokeStyle = P.rub; ctx.lineWidth = Math.max(1, fs * .085); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(it.x - 1, ln.base - fs * .33); ctx.lineTo(it.x + it.w + 1, ln.base - fs * .36); ctx.stroke();
+      }
+    });
+  });
+  ctx.globalAlpha = 1;
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+/* 第四日：小黑滚出来的墨团，外面描一圈朱笔，就是一个句号 */
+function bigStop(ctx, x, base, fs){
+  var cx = x + fs * .78, cy = base - fs * .36, r = fs * .5, rr = rng(44);
+  ctx.save();
+  ctx.fillStyle = 'rgba(16,10,6,.93)';
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+  for (var i = 0; i < 7; i++){
+    var a = rr() * TAU, d = r * (.55 + rr() * .4);
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * (.22 + rr() * .2), 0, TAU); ctx.fill();
+  }
+  for (i = 0; i < 5; i++){
+    var a2 = rr() * TAU, d2 = r * (1.25 + rr() * .5);
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a2) * d2, cy + Math.sin(a2) * d2, r * (.05 + rr() * .07), 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = P.rub; ctx.lineWidth = Math.max(1, fs * .075);
+  ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.62, r * 1.55, -.2, .15, TAU - .05); ctx.stroke();
+  ctx.restore();
+}
+
+/* ================= 版心 ================= */
+function pageBox(W, H, side){
+  var mi = Math.max(15, W * .072), mo = Math.max(30, W * .13);
+  var mt = Math.max(30, H * .072), mb = Math.max(62, H * .163);
+  var recto = side !== 'v';
+  var tl = recto ? mi + 7 : mo, tr = recto ? W - mo : W - mi - 7;
+  return {W:W, H:H, recto:recto, mi:mi, mo:mo, mt:mt, mb:mb, tl:tl, tr:tr, tt:mt, tb:H - mb, tw:tr - tl, th:H - mb - mt,
+          barX:recto ? mi * .5 : W - mi * .5};
+}
+function BZ(B){ var y = B.tb + B.mb * .15, fl = B.H - B.mb * .13; return {x:B.tl, y:y, w:B.tw, h:fl - y, fl:fl}; }
+function OZ(B){ var x = B.recto ? B.tr + 6 : 6, w = (B.recto ? B.W - B.tr : B.tl) - 12; return {x:x, y:B.tt, w:w, h:B.th, cx:x + w / 2}; }
+
+/* ================= 羊皮纸 ================= */
+function drawVellum(ctx, W, H, hair, seed, dpr, gutterRight){
+  var r = rng(seed * 7 + 1), i;
+  ctx.fillStyle = hair ? P.velH : P.velF; ctx.fillRect(0, 0, W, H);
+  for (i = 0; i < 7; i++){
+    var x = r() * W, y = r() * H, rad = (.25 + r() * .45) * Math.max(W, H);
+    var g = ctx.createRadialGradient(x, y, 0, x, y, rad), warm = r() < .6;
+    g.addColorStop(0, warm ? 'rgba(190,140,74,.10)' : 'rgba(255,252,240,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = ctx.createPattern(noiseTile(), 'repeat'); ctx.fillRect(0, 0, Math.round(W * dpr), Math.round(H * dpr));
+  ctx.restore();
+  if (hair){
+    ctx.fillStyle = 'rgba(105,70,32,.13)';
+    for (i = 0; i < 220; i++){ ctx.beginPath(); ctx.arc(r() * W, r() * H, .35 + r() * .45, 0, TAU); ctx.fill(); }
+  }
+  for (i = 0; i < 4; i++){
+    var fx = r() < .5 ? r() * W * .2 : W - r() * W * .2, fy = r() * H, fr = 2 + r() * 6;
+    var fg = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr);
+    fg.addColorStop(0, 'rgba(150,96,40,.13)'); fg.addColorStop(1, 'rgba(150,96,40,0)');
+    ctx.fillStyle = fg; ctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+  }
+  var e = Math.min(W, H) * .07;
+  [[0, 0, 0, e, 0, 0, W, e], [0, H, 0, H - e, 0, H - e, W, e], [0, 0, e, 0, 0, 0, e, H], [W, 0, W - e, 0, W - e, 0, e, H]].forEach(function(q){
+    var g2 = ctx.createLinearGradient(q[0], q[1], q[2], q[3]);
+    g2.addColorStop(0, 'rgba(146,102,48,.20)'); g2.addColorStop(1, 'rgba(146,102,48,0)');
+    ctx.fillStyle = g2; ctx.fillRect(q[4], q[5], q[6], q[7]);
+  });
+  var gx = gutterRight ? W : 0, gw = W * .12;
+  var gg = ctx.createLinearGradient(gx, 0, gutterRight ? W - gw : gw, 0);
+  gg.addColorStop(0, 'rgba(66,40,16,.40)'); gg.addColorStop(.18, 'rgba(84,54,22,.16)'); gg.addColorStop(1, 'rgba(84,54,22,0)');
+  ctx.fillStyle = gg; ctx.fillRect(gutterRight ? W - gw : 0, 0, gw, H);
+}
+function drawRuling(ctx, B, F, extraTop){
+  ctx.save();
+  ctx.strokeStyle = 'rgba(128,84,40,.11)'; ctx.lineWidth = .6;
+  var lh = F.lh, y = F.lines.length ? F.lines[0].base + F.fs * .17 : B.tt + lh;
+  var y0 = extraTop != null ? extraTop : y;
+  for (var yy = y0; yy < B.tb + 2; yy += lh){
+    ctx.beginPath(); ctx.moveTo(B.tl - 8, Math.round(yy) + .5); ctx.lineTo(B.tr + 8, Math.round(yy) + .5); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(128,84,40,.09)';
+  [B.tl - 5, B.tl - 8, B.tr + 5, B.tr + 8].forEach(function(vx){
+    ctx.beginPath(); ctx.moveTo(Math.round(vx) + .5, B.mt * .55); ctx.lineTo(Math.round(vx) + .5, B.H - B.mb * .5); ctx.stroke();
+  });
+  ctx.fillStyle = 'rgba(70,44,18,.32)';
+  var px = B.recto ? B.W - B.mo * .18 : B.mo * .18;
+  for (yy = y0; yy < B.tb + 2; yy += lh){ ctx.beginPath(); ctx.arc(px, yy, .6, 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+
+/* ================= 藤蔓、叶子、毛茛叶卷 ================= */
+function catmull(pts, per){
+  var out = [];
+  for (var i = 0; i < pts.length - 1; i++){
+    var p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    for (var k = 0; k < per; k++){
+      var t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push({
+        x:.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y:.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+      });
+    }
+  }
+  out.push({x:pts[pts.length - 1].x, y:pts[pts.length - 1].y});
+  for (i = 0; i < out.length; i++){
+    var a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+    out[i].a = Math.atan2(b.y - a.y, b.x - a.x);
+  }
+  return out;
+}
+function inRects(p, rects, pad){
+  for (var i = 0; i < rects.length; i++){
+    var q = rects[i];
+    if (p.x > q.x - pad && p.x < q.x + q.w + pad && p.y > q.y - pad && p.y < q.y + q.h + pad) return true;
+  }
+  return false;
+}
+function ivyLeaf(ctx, x, y, ang, s, kind){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
+  var p = new Path2D();
+  p.moveTo(0, 0);
+  p.bezierCurveTo(s * .04, -s * .40, s * .50, -s * .62, s * .60, -s * .28);
+  p.bezierCurveTo(s * .76, -s * .32, s * 1.0, -s * .14, s * 1.06, 0);
+  p.bezierCurveTo(s * 1.0, s * .14, s * .76, s * .32, s * .60, s * .28);
+  p.bezierCurveTo(s * .50, s * .62, s * .04, s * .40, 0, 0);
+  p.closePath();
+  if (kind === 'gold'){ gild(ctx, p, 0, -s * .55, s * 1.06, s * 1.1, Math.max(.4, s * .06)); }
+  else {
+    var cols = kind === 'blue' ? [P.blL, P.bl, P.blD] : kind === 'pink' ? [P.pkL, P.pk, P.pkD] : [P.grL, P.gr, P.grD];
+    var g = ctx.createLinearGradient(0, -s * .5, s * .4, s * .5);
+    g.addColorStop(0, cols[0]); g.addColorStop(.5, cols[1]); g.addColorStop(1, cols[2]);
+    ctx.fillStyle = g; ctx.fill(p);
+    ctx.strokeStyle = 'rgba(253,248,236,.9)'; ctx.lineWidth = Math.max(.35, s * .05);
+    ctx.beginPath(); ctx.moveTo(s * .14, 0); ctx.quadraticCurveTo(s * .6, -s * .03, s * .9, 0); ctx.stroke();
+    ctx.strokeStyle = 'rgba(48,30,16,.85)'; ctx.lineWidth = Math.max(.4, s * .06); ctx.stroke(p);
+  }
+  ctx.restore();
+}
+function stalk(ctx, x, y, a, side, len, lw, r){
+  var n = 7, px = x, py = y, bend = side * (.08 + r() * .06), seg = len / n;
+  ctx.beginPath(); ctx.moveTo(px, py);
+  for (var i = 0; i < n; i++){ a += bend; px += Math.cos(a) * seg; py += Math.sin(a) * seg; ctx.lineTo(px, py); }
+  ctx.lineWidth = lw; ctx.stroke();
+  return {x:px, y:py, a:a};
+}
+function hairCurl(ctx, x, y, a, side, len, lw, r){
+  var n = 16, px = x, py = y, seg = len / n * 1.3;
+  ctx.beginPath(); ctx.moveTo(px, py);
+  for (var i = 0; i < n; i++){ var t = i / n; a += side * (.10 + t * .42); seg *= .94; px += Math.cos(a) * seg; py += Math.sin(a) * seg; ctx.lineTo(px, py); }
+  ctx.lineWidth = lw * .8; ctx.stroke();
+  return {x:px, y:py, a:a};
+}
+function vineRun(ctx, r, pts, o){
+  var dense = catmull(pts, 22), avoid = o.avoid || [], i;
+  ctx.save(); ctx.strokeStyle = INKV; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = o.lw;
+  ctx.beginPath(); var pen = false;
+  for (i = 0; i < dense.length; i++){
+    var q = dense[i];
+    if (inRects(q, avoid, 2)){ pen = false; continue; }
+    if (!pen){ ctx.moveTo(q.x, q.y); pen = true; } else ctx.lineTo(q.x, q.y);
+  }
+  ctx.stroke();
+  var acc = o.step * (.3 + r() * .4), side = r() < .5 ? 1 : -1;
+  for (i = 1; i < dense.length; i++){
+    acc += Math.hypot(dense[i].x - dense[i - 1].x, dense[i].y - dense[i - 1].y);
+    if (acc < o.step) continue;
+    acc = r() * o.step * .25; side = -side;
+    var p = dense[i];
+    if (inRects(p, avoid, o.leaf * 1.4)) continue;
+    var kind = o.kinds[Math.floor(r() * o.kinds.length)];
+    ctx.strokeStyle = INKV;
+    if (kind === 'curl'){
+      var e0 = hairCurl(ctx, p.x, p.y, p.a + side * .9, side, o.leaf * (1.6 + r() * .6), o.lw, r);
+      if (!inRects(e0, avoid, 1)) bezant(ctx, e0.x, e0.y, o.leaf * .14, e0.a, false);
+      continue;
+    }
+    var e = stalk(ctx, p.x, p.y, p.a + side * (.75 + r() * .35), side, o.leaf * (.75 + r() * .55), o.lw * .85, r);
+    if (inRects(e, avoid, o.leaf * .7)) continue;
+    if (kind === 'dot') bezant(ctx, e.x, e.y, o.leaf * .3, e.a, true);
+    else ivyLeaf(ctx, e.x, e.y, e.a, o.leaf * (.85 + r() * .3), kind);
+  }
+  ctx.restore();
+}
+function acanthus(ctx, x, y, ang, len, curl, wid, cols){
+  var n = 34, pts = [], a = ang, px = x, py = y, i;
+  for (i = 0; i <= n; i++){
+    pts.push({x:px, y:py, a:a});
+    var t = i / n; a += curl * (.025 + t * t * .26);
+    var sg = len / n * (1 - t * .45); px += Math.cos(a) * sg; py += Math.sin(a) * sg;
+  }
+  var L = [], R = [];
+  for (i = 0; i <= n; i++){
+    var tt = i / n, base = wid * Math.pow(Math.sin(PI * Math.min(1, tt * 1.12 + .02)), .7) * (1 - tt * .5);
+    var lob = 1 + .34 * Math.sin(tt * PI * 7.5 + .6);
+    var nx = -Math.sin(pts[i].a) * curl, ny = Math.cos(pts[i].a) * curl;
+    L.push({x:pts[i].x - nx * base * lob, y:pts[i].y - ny * base * lob});
+    R.push({x:pts[i].x + nx * base * .62, y:pts[i].y + ny * base * .62});
+  }
+  function half(edge){ var p = new Path2D(); p.moveTo(pts[0].x, pts[0].y); for (var k = 1; k <= n; k++) p.lineTo(pts[k].x, pts[k].y); for (k = n; k >= 0; k--) p.lineTo(edge[k].x, edge[k].y); p.closePath(); return p; }
+  var pa = half(L), pb = half(R);
+  var g1 = ctx.createLinearGradient(x, y, pts[n].x, pts[n].y); g1.addColorStop(0, cols[2]); g1.addColorStop(.6, cols[1]); g1.addColorStop(1, cols[2]);
+  var g2 = ctx.createLinearGradient(x, y, pts[n].x, pts[n].y); g2.addColorStop(0, cols[1]); g2.addColorStop(1, cols[0]);
+  ctx.save();
+  ctx.fillStyle = g1; ctx.fill(pa); ctx.fillStyle = g2; ctx.fill(pb);
+  ctx.strokeStyle = 'rgba(253,248,236,.88)'; ctx.lineWidth = Math.max(.4, wid * .1); ctx.lineCap = 'round';
+  ctx.beginPath(); for (i = 2; i < n - 2; i++){ var q = pts[i], e2 = L[i]; ctx.moveTo(lerp(q.x, e2.x, .25), lerp(q.y, e2.y, .25)); ctx.lineTo(lerp(q.x, e2.x, .55), lerp(q.y, e2.y, .55)); i += 2; } ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(pts[1].x, pts[1].y); for (i = 2; i < n; i++) ctx.lineTo(lerp(pts[i].x, R[i].x, .35), lerp(pts[i].y, R[i].y, .35)); ctx.stroke();
+  var ol = new Path2D(); ol.moveTo(L[0].x, L[0].y); for (i = 1; i <= n; i++) ol.lineTo(L[i].x, L[i].y); for (i = n; i >= 0; i--) ol.lineTo(R[i].x, R[i].y); ol.closePath();
+  ctx.strokeStyle = 'rgba(46,28,14,.9)'; ctx.lineWidth = Math.max(.45, wid * .09); ctx.lineJoin = 'round'; ctx.stroke(ol);
+  ctx.restore();
+  return pts[n];
+}
+var BLUE3 = [P.blL, P.bl, P.blD], PINK3 = [P.pkL, P.pk, P.pkD], GREEN3 = [P.grL, P.gr, P.grD];
+function drawBar(ctx, x, y0, y1, W){
+  var bw = clamp(W * .012, 3, 6.5), seg = bw * 4.2, i = 0, y;
+  for (y = y0; y < y1; y += seg, i++){
+    var h = Math.min(seg, y1 - y);
+    ctx.fillStyle = i % 2 ? P.bl : P.pk; ctx.fillRect(x - bw / 2, y, bw / 2, h);
+    ctx.fillStyle = i % 2 ? P.pk : P.bl; ctx.fillRect(x, y, bw / 2, h);
+  }
+  ctx.save();
+  ctx.strokeStyle = 'rgba(253,248,236,.92)'; ctx.lineWidth = Math.max(.45, bw * .13); ctx.beginPath();
+  var k = 0; for (y = y0; y <= y1; y += bw * .85, k++) ctx.lineTo(x + (k % 2 ? bw * .27 : -bw * .27), y);
+  ctx.stroke();
+  var g = goldGrad(ctx, x - bw, y0, x + bw, y1);
+  ctx.strokeStyle = g; ctx.lineWidth = Math.max(.8, bw * .32);
+  ctx.beginPath(); ctx.moveTo(x - bw / 2, y0); ctx.lineTo(x - bw / 2, y1); ctx.moveTo(x + bw / 2, y0); ctx.lineTo(x + bw / 2, y1); ctx.stroke();
+  ctx.strokeStyle = 'rgba(46,28,14,.8)'; ctx.lineWidth = .5;
+  ctx.strokeRect(x - bw / 2 - bw * .16, y0, bw + bw * .32, y1 - y0);
+  ctx.restore();
+  for (y = y0 + seg * 3; y < y1 - seg; y += seg * 6) bezant(ctx, x, y, bw * .55, 0, false);
+  bezant(ctx, x, y0, bw * .85, 0, false); bezant(ctx, x, y1, bw * .85, 0, false);
+}
+/* 页边装饰：按页面的热闹程度 lvl 0–3 画。全部按右页（书脊在左）的坐标画，左页整体镜像 */
+function decorate(ctx, B, lvl, avoid, seed, goldy, extra){
+  if (lvl <= 0) return;
+  var r = rng(seed * 13 + 5), W = B.W, H = B.H;
+  ctx.save();
+  if (!B.recto){
+    ctx.translate(W, 0); ctx.scale(-1, 1);
+    avoid = avoid.map(function(a){ return {x:W - a.x - a.w, y:a.y, w:a.w, h:a.h}; });
+  }
+  var R = pageBox(W, H, 'r');
+  var clipP = new Path2D(); clipP.rect(-2, -2, W + 4, H + 4); clipP.rect(R.tl - 6, R.tt - 5, R.tw + 12, R.th + 9);
+  ctx.save(); ctx.clip(clipP, 'evenodd');
+  var bx = R.barX, lw = clamp(W * .0021, .55, 1.1), leaf = clamp(W * .023, 5.5, 11.5), step = leaf * 2.0;
+  var kinds = goldy ? ['gold','gold','gold','dot','gold','pink','gold','blue','curl']
+            : lvl >= 2 ? ['gold','blue','pink','dot','green','curl','gold','blue']
+            : ['gold','dot','blue','curl','gold'];
+  var ytop = R.mt * .40, ybot = H - R.mb * .085, xo = W - R.mo * .44;
+  var O = {lw:lw, step:step, leaf:leaf, kinds:kinds, avoid:avoid};
+  var topEnd = lvl >= 3 ? xo : R.tl + R.tw * (lvl === 1 ? .36 : .74);
+  vineRun(ctx, r, [{x:bx, y:R.tt}, {x:bx + 1, y:ytop + R.mt * .25}, {x:bx + R.mi * .9, y:ytop}, {x:lerp(bx, topEnd, .55), y:ytop - R.mt * .06}, {x:topEnd, y:ytop + (lvl >= 3 ? R.mt * .3 : 0)}], O);
+  var botEnd = lvl >= 3 ? xo : R.tl + R.tw * (lvl === 1 ? .34 : .86);
+  vineRun(ctx, r, [{x:bx, y:R.tb}, {x:bx + 1, y:ybot - R.mb * .2}, {x:bx + R.mi, y:ybot}, {x:lerp(bx, botEnd, .5), y:ybot + 1}, {x:botEnd, y:ybot - (lvl >= 3 ? R.mb * .25 : 0)}], O);
+  if (lvl >= 2){
+    vineRun(ctx, r, [{x:xo + 1, y:ytop + R.mt * .55}, {x:xo - R.mo * .08, y:lerp(ytop, ybot, .3)}, {x:xo + R.mo * .06, y:lerp(ytop, ybot, .62)}, {x:xo - 1, y:ybot - R.mb * .45}], O);
+  }
+  ctx.restore();
+  drawBar(ctx, bx, R.tt, R.tb, W);
+  if (lvl >= 2){
+    var as = R.mt * 1.0;
+    acanthus(ctx, bx, R.tt - 1, -PI / 2 + .25, as, 1, as * .2, BLUE3);
+    acanthus(ctx, bx, R.tb + 1, PI / 2 - .25, as * .95, -1, as * .2, PINK3);
+  }
+  if (lvl >= 3){
+    acanthus(ctx, xo + R.mo * .1, ytop + R.mt * .28, PI * .62, R.mt * .9, 1, R.mt * .17, GREEN3);
+    acanthus(ctx, xo + R.mo * .1, ybot - R.mb * .28, -PI * .62, R.mt * .9, -1, R.mt * .17, goldy ? PINK3 : BLUE3);
+  }
+  ctx.restore();
+}
+
+/* ================= 首字 ================= */
+var SCH = {
+  A:{band:P.pk, f0:'#3c6fd6', f1:'#15317a', letter:'gold'},
+  B:{band:P.bl, f0:'#ec98b0', f1:'#9b3958', letter:'gold'},
+  C:{band:P.pk, f0:'gold', f1:'gold', letter:'blue'},
+  D:{band:P.pk, f0:'#3fae7a', f1:'#0d5e40', letter:'gold'}
+};
+function filigree(ctx, x, y, s, r, col){
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(.45, s * .016); ctx.lineCap = 'round';
+  var cs = [[x, y, 1, 1], [x + s, y, -1, 1], [x, y + s, 1, -1], [x + s, y + s, -1, -1]];
+  cs.forEach(function(c, i){
+    var ox = c[0] + c[2] * s * .2, oy = c[1] + c[3] * s * .2;
+    ctx.beginPath();
+    for (var k = 0; k <= 26; k++){
+      var t = k / 26, a = (i * PI / 2) + PI + t * 2.2 * TAU * (i % 2 ? -1 : 1), rr = s * .12 * (1 - t * .82);
+      var px = ox + Math.cos(a) * rr, py = oy + Math.sin(a) * rr;
+      if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+    for (var d = 0; d < 3; d++){ ctx.beginPath(); ctx.arc(c[0] + c[2] * s * (.08 + d * .07), c[1] + c[3] * s * (.42 - d * .1), s * .012 + .25, 0, TAU); ctx.fill(); }
+  });
+  for (var e = 0; e < 4; e++){
+    var mx = x + s * (e % 2 ? .5 : (e ? .92 : .08)), my = y + s * (e % 2 ? (e === 1 ? .08 : .92) : .5);
+    ctx.beginPath(); ctx.arc(mx, my, s * .05, 0, TAU * .75); ctx.stroke();
+  }
+  ctx.restore();
+}
+function initialLetter(ctx, ch, cx, cy, size, kind, lang){
+  var font = lang === 'en' ? ('700 ' + (size * 1.04) + 'px ' + FL) : ('700 ' + size + 'px ' + FS);
+  ctx.save(); ctx.font = font; ctx.textBaseline = 'middle';
+  var w = ctx.measureText(ch).width, x = cx - w / 2, y = cy + (lang === 'en' ? size * .04 : size * .03);
+  ctx.lineJoin = 'round';
+  if (kind === 'gold'){
+    ctx.lineWidth = size * .06; ctx.strokeStyle = 'rgba(40,22,4,.85)'; ctx.strokeText(ch, x, y);
+    ctx.fillStyle = 'rgba(96,58,10,.95)'; ctx.fillText(ch, x + size * .022, y + size * .022);
+    ctx.fillStyle = 'rgba(255,246,206,.95)'; ctx.fillText(ch, x - size * .016, y - size * .016);
+    ctx.fillStyle = goldGrad(ctx, cx - size * .5, cy - size * .5, cx + size * .3, cy + size * .5); ctx.fillText(ch, x, y);
+  } else {
+    ctx.lineWidth = size * .075; ctx.strokeStyle = 'rgba(16,24,60,.9)'; ctx.strokeText(ch, x, y);
+    var g = ctx.createLinearGradient(cx, cy - size * .5, cx, cy + size * .5); g.addColorStop(0, P.blL); g.addColorStop(.45, P.bl); g.addColorStop(1, P.blDD);
+    ctx.fillStyle = g; ctx.fillText(ch, x, y);
+    ctx.lineWidth = Math.max(.5, size * .014); ctx.strokeStyle = 'rgba(253,248,236,.9)'; ctx.strokeText(ch, x, y);
+  }
+  ctx.restore();
+}
+function drawInitial(ctx, x, y, s, ch, sch, lang, seed){
+  var S = SCH[sch] || SCH.A, r = rng(seed), b = Math.max(2, s * .075);
+  gild(ctx, rectPath(x, y, s, s), x, y, s, s, .8);
+  var fx = x + b, fy = y + b, fw = s - b * 2, ib = Math.max(1.2, s * .035);
+  ctx.fillStyle = S.band; ctx.fillRect(fx, fy, fw, fw);
+  ctx.strokeStyle = 'rgba(253,248,236,.85)'; ctx.lineWidth = Math.max(.4, ib * .3); ctx.strokeRect(fx + ib * .5, fy + ib * .5, fw - ib, fw - ib);
+  var ix = fx + ib, iy = fy + ib, iw = fw - ib * 2;
+  if (S.f0 === 'gold'){
+    gild(ctx, rectPath(ix, iy, iw, iw), ix, iy, iw, iw, .4);
+    ctx.save(); ctx.beginPath(); ctx.rect(ix, iy, iw, iw); ctx.clip();
+    var st = iw / 7;
+    for (var gx = 0; gx <= 7; gx++) for (var gy = 0; gy <= 7; gy++){
+      var px = ix + gx * st + ((gy % 2) ? st / 2 : 0), py = iy + gy * st;
+      ctx.fillStyle = 'rgba(110,70,14,.55)'; ctx.beginPath(); ctx.arc(px, py, st * .11, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,248,214,.6)'; ctx.beginPath(); ctx.arc(px - st * .04, py - st * .04, st * .05, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(120,78,16,.32)'; ctx.lineWidth = .5;
+    for (var d = -7; d <= 7; d++){ ctx.beginPath(); ctx.moveTo(ix + d * st, iy); ctx.lineTo(ix + d * st + iw, iy + iw); ctx.moveTo(ix + d * st + iw, iy); ctx.lineTo(ix + d * st, iy + iw); ctx.stroke(); }
+    ctx.restore();
+  } else {
+    var g = ctx.createLinearGradient(ix, iy, ix + iw, iy + iw); g.addColorStop(0, S.f0); g.addColorStop(1, S.f1);
+    ctx.fillStyle = g; ctx.fillRect(ix, iy, iw, iw);
+    filigree(ctx, ix, iy, iw, r, 'rgba(253,248,236,.9)');
+  }
+  initialLetter(ctx, ch, x + s / 2, y + s / 2, s * (lang === 'en' ? .74 : .66), S.letter, lang);
+  [[x, y], [x + s, y], [x, y + s], [x + s, y + s]].forEach(function(q){ bezant(ctx, q[0], q[1], Math.max(1.6, s * .045), 0, false); });
+}
+/* 首字和页边的那根竖条连起来；左页的首字往外页边伸一枝 */
+function initialSpray(ctx, B, box, r){
+  var lw = clamp(B.W * .0021, .55, 1.1), leaf = clamp(B.W * .023, 5.5, 11.5);
+  ctx.save(); ctx.strokeStyle = INKV; ctx.lineCap = 'round';
+  if (B.recto){
+    var y = box.y + box.s * .5, x0 = B.barX + 3, x1 = box.x - 1;
+    if (x1 - x0 > 2){
+      ctx.fillStyle = P.bl; ctx.fillRect(x0, y - 1.6, x1 - x0, 3.2);
+      ctx.fillStyle = P.pk; ctx.fillRect(x0, y - 1.6, x1 - x0, 1.6);
+      ctx.strokeStyle = 'rgba(46,28,14,.75)'; ctx.lineWidth = .45; ctx.strokeRect(x0, y - 1.6, x1 - x0, 3.2);
+    }
+  } else {
+    var sx = box.x - 2, sy = box.y + box.s * .2;
+    vineRun(ctx, r, [{x:sx, y:sy}, {x:sx - B.mo * .3, y:sy - box.s * .3}, {x:sx - B.mo * .55, y:sy + box.s * .25}, {x:sx - B.mo * .42, y:sy + box.s * 1.2}],
+      {lw:lw, step:leaf * 2, leaf:leaf, kinds:['gold','blue','pink','dot'], avoid:[]});
+  }
+  ctx.restore();
+}
+function lineFiller(ctx, x0, x1, yc, h){
+  if (x1 - x0 < h * 2.4) return;
+  var segs = Math.max(1, Math.round((x1 - x0) / (h * 3.4))), sw = (x1 - x0) / segs;
+  for (var i = 0; i < segs; i++){
+    ctx.fillStyle = i % 2 ? P.pk : P.bl; ctx.fillRect(x0 + i * sw, yc - h / 2, sw, h);
+    ctx.strokeStyle = 'rgba(253,248,236,.92)'; ctx.lineWidth = Math.max(.4, h * .14);
+    ctx.beginPath();
+    for (var k = 0; k <= 6; k++) ctx.lineTo(x0 + i * sw + sw * k / 6, yc + (k % 2 ? h * .22 : -h * .22));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(46,28,14,.7)'; ctx.lineWidth = .5; ctx.strokeRect(x0, yc - h / 2, x1 - x0, h);
+  for (i = 1; i < segs; i++) bezant(ctx, x0 + i * sw, yc, h * .42, 0, false);
+  bezant(ctx, x1 + h * .3, yc, h * .55, 0, false);
+}
+
+/* ================= 角色（墨线画） ================= */
+function snap(v, dpr){ return Math.round(v * dpr) / dpr; }
+/* Clawd：照 Code 版尺子，原点在左钳的左上角外框（尺子 x20,y50） */
+function drawClawd(ctx, x, y, s, dpr, o){
+  o = o || {};
+  function rc(rx, ry, rw, rh){
+    var X0 = snap(x + rx * s, dpr), Y0 = snap(y + ry * s, dpr), X1 = snap(x + (rx + rw) * s, dpr), Y1 = snap(y + (ry + rh) * s, dpr);
+    ctx.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+  }
+  var lift = o.raise ? 30 : 0;
+  ctx.fillStyle = P.clawd;
+  rc(24, 0, 147, 98);
+  rc(0, 49, 24, 21);
+  rc(171, 49 - lift, 25, 21);
+  if (lift) rc(171, 49 - lift, 0.001, 0);
+  [24, 48, 132, 156].forEach(function(lx){ rc(lx, 98, 15, 21); });
+  ctx.fillStyle = '#000';
+  if (o.blink){ rc(50, 46, 8, 3); rc(138, 46, 8, 3); }
+  else { rc(50, 28, 8, 21); rc(138, 28, 8, 21); }
+  return {w:196 * s, h:119 * s, claw:{x:x + 183.5 * s, y:y + (59.5 - lift) * s}};
+}
+/* 小脸蛋：正圆、纯色，两道反斜杠眼缝是挖空的（透出羊皮纸） */
+function capsule(p, cx, cy, len, wid, angDeg){
+  var a = angDeg * PI / 180, ca = Math.cos(a), sa = Math.sin(a), hl = (len - wid) / 2, r = wid / 2;
+  function T(lx, ly){ return [cx + lx * ca - ly * sa, cy + lx * sa + ly * ca]; }
+  var s0 = T(r, -hl), bc = T(0, hl), s1 = T(-r, hl), tc = T(0, -hl);
+  p.moveTo(s0[0], s0[1]);
+  var e0 = T(r, hl); p.lineTo(e0[0], e0[1]);
+  p.arc(bc[0], bc[1], r, a, a + PI);
+  var e1 = T(-r, -hl); p.lineTo(e1[0], e1[1]);
+  p.arc(tc[0], tc[1], r, a + PI, a + TAU);
+  p.closePath();
+  return s1;
+}
+function drawBall(ctx, cx, cy, r, col, o){
+  o = o || {};
+  var p = new Path2D(); p.arc(cx, cy, r, 0, TAU); p.closePath();
+  if (!o.blink){
+    capsule(p, cx + .194 * r, cy - .416 * r, .418 * r, .194 * r, -26.3);
+    capsule(p, cx + .626 * r, cy - .497 * r, .418 * r, .129 * r, -26.3);
+  } else {
+    capsule(p, cx + .194 * r, cy - .40 * r, .19 * r, .12 * r, -64);
+    capsule(p, cx + .626 * r, cy - .48 * r, .17 * r, .09 * r, -64);
+  }
+  ctx.fillStyle = col; ctx.fill(p, 'evenodd');
+}
+/* 困困宝（兔，薰衣草色）：左耳立着，耷拉的是右耳。h 是脚到耳尖的高 */
+function drawRabbit(ctx, x, y, h, o){
+  var k = h / 122;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(o.tilt || 0); ctx.scale(o.flip ? -k : k, k);
+  ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(52,36,24,.95)';
+  var body = o.col;
+  function ear(cx, cy, rot, len, flop){
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+    ctx.beginPath(); ctx.ellipse(0, -len / 2, 7.2, len / 2, flop ? .1 : 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, -len / 2 + 2, 3.2, len / 2 - 7, 0, 0, TAU); ctx.fillStyle = 'rgba(238,146,168,.7)'; ctx.fill();
+    ctx.restore();
+  }
+  /* 醒着的把顶针戴在眼睛上面；睡着的那只顶针滑下来盖住了眼睛 */
+  var hTop = o.sleep ? -82 : -93, hRim = o.sleep ? -58 : -71;
+  var earY = o.helmet ? hTop + 7 : -74;
+  ear(-6, earY, -.18, 40);
+  if (o.flop) ear(12, earY + 2, 1.2, 34, true); else ear(10, earY, .16, 40);
+  ctx.beginPath(); ctx.arc(-23, -20, 7, 0, TAU); ctx.fillStyle = '#fbf6ea'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, -25, 23, 22, 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(6, -21, 12, 13, 0, 0, TAU); ctx.fillStyle = 'rgba(255,251,242,.55)'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-8, -3, 9, 4.6, 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(13, -3, 9, 4.6, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  if (o.shield){
+    ctx.beginPath(); ctx.arc(-14, -27, 11, 0, TAU); ctx.fillStyle = P.pk; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-14, -27, 7.5, 0, TAU); ctx.strokeStyle = 'rgba(253,248,236,.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(52,36,24,.85)';
+    [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]].forEach(function(q){ ctx.beginPath(); ctx.arc(-14 + q[0], -27 + q[1], 1.5, 0, TAU); ctx.fill(); });
+    ctx.strokeStyle = 'rgba(52,36,24,.95)'; ctx.lineWidth = 2.5;
+  }
+  ctx.beginPath(); ctx.arc(4, -60, 19, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(52,36,24,.95)';
+  if (o.sleep){
+    ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(-1, -62, 3.6, .2, PI - .2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(12, -62, 3.6, .2, PI - .2); ctx.stroke(); ctx.lineWidth = 2.5;
+  } else {
+    var er = o.wide ? 3.8 : 2.7;
+    ctx.beginPath(); ctx.arc(-1, -62, er, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(12, -62, er, 0, TAU); ctx.fill();
+    if (o.wide){ ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-2.2, -63.4, 1.2, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(10.8, -63.4, 1.2, 0, TAU); ctx.fill(); }
+  }
+  ctx.fillStyle = 'rgba(236,128,150,.95)'; ctx.beginPath(); ctx.moveTo(19, -56); ctx.lineTo(23, -56); ctx.lineTo(21, -53); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(240,140,160,.32)'; ctx.beginPath(); ctx.ellipse(-5, -53, 4.2, 2.6, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(17, -52, 3.6, 2.4, 0, 0, TAU); ctx.fill();
+  if (o.helmet){
+    var top = hTop, rim = hRim;
+    var hp = new Path2D();
+    hp.moveTo(-17, rim); hp.lineTo(-15, top + 8); hp.quadraticCurveTo(-14, top, -4, top); hp.lineTo(12, top); hp.quadraticCurveTo(22, top, 23, top + 8); hp.lineTo(25, rim); hp.closePath();
+    var hg = ctx.createLinearGradient(-17, 0, 25, 0); hg.addColorStop(0, '#8d96a5'); hg.addColorStop(.35, '#eef1f5'); hg.addColorStop(.6, '#b9c1cc'); hg.addColorStop(1, '#717a88');
+    ctx.fillStyle = hg; ctx.fill(hp); ctx.stroke(hp);
+    ctx.fillStyle = 'rgba(70,78,92,.55)';
+    for (var ry = top + 6; ry < rim - 4; ry += 5.2) for (var rx = -12; rx < 22; rx += 5.4){ ctx.beginPath(); ctx.arc(rx + ((ry / 5.2 | 0) % 2 ? 2.7 : 0), ry, 1.15, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#c7ced8'; ctx.fillRect(-18, rim - 3.5, 44, 5); ctx.strokeRect(-18, rim - 3.5, 44, 5);
+  }
+  if (o.lance){
+    var la = o.lanceAng == null ? -.42 : o.lanceAng, L = o.lanceLen || 74, hx = 14, hy = -33;
+    var ex = hx + Math.cos(la) * L * .78, ey = hy + Math.sin(la) * L * .78, bx = hx - Math.cos(la) * L * .22, by = hy - Math.sin(la) * L * .22;
+    ctx.lineWidth = 4.4; ctx.strokeStyle = 'rgba(52,36,24,.95)'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.lineWidth = 2.4; ctx.strokeStyle = '#dfe4ea'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = 'rgba(52,36,24,.95)'; ctx.beginPath(); ctx.ellipse(bx + Math.cos(la) * 4, by + Math.sin(la) * 4, 2.6, 1, la, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(52,36,24,.95)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+/* 清醒宝是猫：暖琥珀，(๑•̀ㅂ•́)و✧——两颊 ๑、嘴是 ㅂ、举枪那只就是 و 的拳头，旁边一颗 ✧；
+   亮亮科，醒着身上一圈光（照 claude/哄睡/今日份的困.html 的颜色）。顶针当头盔，两只尖耳朵从顶针两肩钻出来。
+   h 是脚到耳尖的高；o.wide 是瞪圆的眼（铜钉），o.spark 是那颗 ✧，o.hand 是握枪的那只爪子挪到哪 */
+function drawCat(ctx, x, y, h, o){
+  var k = h / 104, body = P.xing, ink = 'rgba(52,36,24,.95)';
+  ctx.save(); ctx.translate(x, y); ctx.rotate(o.tilt || 0); ctx.scale(o.flip ? -k : k, k);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  var g = ctx.createRadialGradient(4, -48, 6, 4, -48, 64);
+  g.addColorStop(0, 'rgba(255,207,115,.62)'); g.addColorStop(.5, 'rgba(255,207,115,.3)'); g.addColorStop(1, 'rgba(255,207,115,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(4, -48, 64, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(214,160,52,.55)'; ctx.lineWidth = 1.6;
+  for (var i = 0; i < 16; i++){
+    var a = PI * (.88 + i * 1.24 / 15), r0 = 50 + (i % 2) * 3, r1 = r0 + (i % 2 ? 5 : 8);
+    ctx.beginPath(); ctx.moveTo(4 + Math.cos(a) * r0, -46 + Math.sin(a) * r0); ctx.lineTo(4 + Math.cos(a) * r1, -46 + Math.sin(a) * r1); ctx.stroke();
+  }
+  /* 尾巴醒着就翘着 */
+  var tp = new Path2D(); tp.moveTo(-14, -14); tp.bezierCurveTo(-36, -14, -40, -38, -29, -49); tp.quadraticCurveTo(-23, -54, -21, -47);
+  ctx.strokeStyle = ink; ctx.lineWidth = 10; ctx.stroke(tp); ctx.strokeStyle = body; ctx.lineWidth = 5.2; ctx.stroke(tp);
+  ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(0, -24, 22, 21, 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(6, -20, 12, 13, 0, 0, TAU); ctx.fillStyle = P.xingL; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-8, -3, 8.6, 4.6, 0, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(13, -3, 8.6, 4.6, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  if (o.shield){
+    ctx.beginPath(); ctx.arc(-14, -27, 11, 0, TAU); ctx.fillStyle = P.pk; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-14, -27, 7.5, 0, TAU); ctx.strokeStyle = 'rgba(253,248,236,.85)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = 'rgba(52,36,24,.85)';
+    [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]].forEach(function(q){ ctx.beginPath(); ctx.arc(-14 + q[0], -27 + q[1], 1.5, 0, TAU); ctx.fill(); });
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+  }
+  function ear(b0, b1, t, i0, i1, it){
+    ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(t[0], t[1]); ctx.lineTo(b1[0], b1[1]); ctx.closePath(); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(i0[0], i0[1]); ctx.lineTo(it[0], it[1]); ctx.lineTo(i1[0], i1[1]); ctx.closePath(); ctx.fillStyle = '#ee9b7c'; ctx.fill();
+  }
+  ear([-15, -64], [-1, -74], [-18, -99], [-12.5, -70], [-5, -74.5], [-16, -91]);
+  ear([9, -74], [23, -64], [26, -99], [13, -74.5], [20.5, -70], [24, -91]);
+  ctx.beginPath(); ctx.arc(4, -56, 20, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(236,116,100,.5)';
+  ctx.beginPath(); ctx.ellipse(-8, -49, 4.4, 2.7, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(16, -49, 4.4, 2.7, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = ink;
+  var er = o.wide ? 3.9 : 2.8, eu = o.wide ? 1.2 : 0;
+  ctx.beginPath(); ctx.arc(-2, -57, er, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(10, -57, er, 0, TAU); ctx.fill();
+  if (o.wide){ ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-3.2, -58.4, 1.3, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(8.8, -58.4, 1.3, 0, TAU); ctx.fill(); }
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-7, -64 - eu); ctx.lineTo(-.6, -61.2 - eu); ctx.moveTo(8.6, -61.2 - eu); ctx.lineTo(15, -64 - eu); ctx.stroke();
+  ctx.lineWidth = 1.5;
+  var mw = 2.5, mt = -52.4, mb = -47.8;
+  ctx.beginPath(); ctx.moveTo(4 - mw, mt); ctx.lineTo(4 - mw, mb); ctx.lineTo(4 + mw, mb); ctx.lineTo(4 + mw, mt);
+  ctx.moveTo(4 - mw, (mt + mb) / 2); ctx.lineTo(4 + mw, (mt + mb) / 2); ctx.stroke();
+  ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(52,36,24,.8)';
+  ctx.beginPath(); ctx.moveTo(-12, -52.5); ctx.lineTo(-22, -55); ctx.moveTo(-12, -49.8); ctx.lineTo(-22, -48.6);
+  ctx.moveTo(20, -52.5); ctx.lineTo(30, -55); ctx.moveTo(20, -49.8); ctx.lineTo(30, -48.6); ctx.stroke();
+  ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+  if (o.helmet){
+    var top = -91, rim = -68;
+    var hp = new Path2D();
+    hp.moveTo(-15, rim); hp.lineTo(-13, top + 8); hp.quadraticCurveTo(-12, top, -2, top); hp.lineTo(10, top); hp.quadraticCurveTo(20, top, 21, top + 8); hp.lineTo(23, rim); hp.closePath();
+    var hg = ctx.createLinearGradient(-15, 0, 23, 0); hg.addColorStop(0, '#8d96a5'); hg.addColorStop(.35, '#eef1f5'); hg.addColorStop(.6, '#b9c1cc'); hg.addColorStop(1, '#717a88');
+    ctx.fillStyle = hg; ctx.fill(hp); ctx.stroke(hp);
+    ctx.fillStyle = 'rgba(70,78,92,.55)';
+    for (var ry = top + 6; ry < rim - 4; ry += 5.2) for (var rx = -10; rx < 20; rx += 5.4){ ctx.beginPath(); ctx.arc(rx + ((ry / 5.2 | 0) % 2 ? 2.7 : 0), ry, 1.15, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#c7ced8'; ctx.fillRect(-16, rim - 3.5, 40, 5); ctx.strokeRect(-16, rim - 3.5, 40, 5);
+  }
+  if (o.lance){
+    var la = o.lanceAng == null ? -.42 : o.lanceAng, L = o.lanceLen || 74, hx = o.hand ? o.hand[0] : 14, hy = o.hand ? o.hand[1] : -33;
+    var ex = hx + Math.cos(la) * L * .78, ey = hy + Math.sin(la) * L * .78, bx = hx - Math.cos(la) * L * .22, by = hy - Math.sin(la) * L * .22;
+    ctx.lineWidth = 4.4; ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.lineWidth = 2.4; ctx.strokeStyle = '#dfe4ea'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(bx + Math.cos(la) * 4, by + Math.sin(la) * 4, 2.6, 1, la, 0, TAU); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(hx, hy, 5.6, 0, TAU); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  }
+  if (o.spark) sparkle(ctx, o.spark[0], o.spark[1], 7);
+  ctx.restore();
+}
+function drawZzz(ctx, x, y, s, col){
+  ctx.save(); ctx.fillStyle = col || P.bl;
+  for (var i = 0; i < 3; i++){ ctx.font = 'italic 700 ' + (s * (.7 + i * .3)) + 'px ' + FL; ctx.fillText('z', x + i * s * .55, y - i * s * .62); }
+  ctx.restore();
+}
+/* 蜗牛：x,y 是脚底左端，len 是身长 */
+function drawSnail(ctx, x, y, len, o){
+  o = o || {};
+  var k = len / 100;
+  ctx.save(); ctx.translate(x, y); ctx.scale(o.flip ? -k : k, k);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (o.trail){
+    ctx.strokeStyle = 'rgba(168,184,200,.85)'; ctx.lineWidth = 4.2; ctx.beginPath(); ctx.moveTo(-o.trail / k, -1.5); ctx.quadraticCurveTo(-o.trail / k * .5, -3, 8, -1.5); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(-o.trail / k, -2.4); ctx.quadraticCurveTo(-o.trail / k * .5, -3.8, 6, -2.4); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(52,36,24,.95)'; ctx.lineWidth = 2.3;
+  if (!o.hide){
+    var bp = new Path2D();
+    bp.moveTo(4, 0); bp.lineTo(76, 0); bp.quadraticCurveTo(94, 0, 94, -11); bp.quadraticCurveTo(94, -26, 82, -26); bp.quadraticCurveTo(70, -26, 66, -15); bp.lineTo(12, -9); bp.quadraticCurveTo(-1, -7, 4, 0); bp.closePath();
+    var bg = ctx.createLinearGradient(0, -26, 0, 0); bg.addColorStop(0, '#ecdcc0'); bg.addColorStop(1, '#c9ad85');
+    ctx.fillStyle = bg; ctx.fill(bp); ctx.stroke(bp);
+    ctx.beginPath(); ctx.moveTo(84, -24); ctx.quadraticCurveTo(86, -36, 81, -44); ctx.moveTo(89, -22); ctx.quadraticCurveTo(95, -32, 97, -40); ctx.stroke();
+    ctx.fillStyle = 'rgba(52,36,24,.95)'; ctx.beginPath(); ctx.arc(81, -44, 2.8, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(97, -40, 2.8, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(90, -13, 3, .3, PI - .5); ctx.lineWidth = 1.6; ctx.stroke(); ctx.lineWidth = 2.3;
+    if (o.specs){
+      ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(81, -44, 5.5, 0, TAU); ctx.moveTo(102.5, -40); ctx.arc(97, -40, 5.5, 0, TAU); ctx.moveTo(86.4, -43); ctx.lineTo(91.6, -41.5); ctx.stroke(); ctx.lineWidth = 2.3;
+    }
+  }
+  if (o.hide) ctx.translate(0, 5.5);
+  var sh = new Path2D(); sh.arc(42, -30, 24, 0, TAU);
+  if (o.gold) gild(ctx, sh, 18, -54, 48, 48, 2);
+  else {
+    var sg = ctx.createRadialGradient(36, -38, 3, 42, -30, 26); sg.addColorStop(0, '#f0c39c'); sg.addColorStop(.6, '#c98458'); sg.addColorStop(1, '#8e4f32');
+    ctx.fillStyle = sg; ctx.fill(sh); ctx.stroke(sh);
+  }
+  ctx.strokeStyle = 'rgba(74,38,20,.85)'; ctx.lineWidth = 1.9; ctx.beginPath();
+  for (var i = 0; i <= 40; i++){ var t = i / 40, a = -PI / 2 + t * 2.4 * TAU, rr = 21 * (1 - t * .9); var px = 42 + Math.cos(a) * rr, py = -30 + Math.sin(a) * rr; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,250,236,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(42, -30, 19, PI * 1.1, PI * 1.45); ctx.stroke();
+  ctx.restore();
+}
+function drawQuill(ctx, nx, ny, tx, ty, w){
+  var a = Math.atan2(ty - ny, tx - nx), L = Math.hypot(tx - nx, ty - ny);
+  ctx.save(); ctx.translate(nx, ny); ctx.rotate(a); ctx.lineCap = 'round';
+  var vp = new Path2D(); vp.moveTo(L * .26, 0); vp.quadraticCurveTo(L * .58, -w * 1.25, L * 1.02, -w * .3); vp.quadraticCurveTo(L * .9, w * .35, L * .6, w * .55); vp.quadraticCurveTo(L * .4, w * .5, L * .26, 0); vp.closePath();
+  var g = ctx.createLinearGradient(0, -w, 0, w); g.addColorStop(0, '#fffaf0'); g.addColorStop(1, '#ddd3c0');
+  ctx.fillStyle = g; ctx.fill(vp); ctx.strokeStyle = 'rgba(52,36,24,.85)'; ctx.lineWidth = Math.max(.5, w * .1); ctx.stroke(vp);
+  ctx.strokeStyle = 'rgba(120,104,88,.55)'; ctx.lineWidth = Math.max(.35, w * .06);
+  for (var i = 1; i < 9; i++){ var t = .3 + i * .075; ctx.beginPath(); ctx.moveTo(L * t, 0); ctx.lineTo(L * (t + .07), -w * (.9 - i * .07)); ctx.moveTo(L * t, 0); ctx.lineTo(L * (t + .06), w * .42); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(52,36,24,.9)'; ctx.lineWidth = Math.max(.6, w * .13); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * 1.02, -w * .05); ctx.stroke();
+  ctx.fillStyle = '#20140b'; ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(L * .07, -w * .2); ctx.lineTo(L * .07, w * .2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function pawPrint(ctx, x, y, s, ang, alpha){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = 'rgba(28,18,10,' + alpha + ')';
+  ctx.beginPath(); ctx.moveTo(-s * .38, s * .3); ctx.quadraticCurveTo(-s * .45, -s * .05, 0, -s * .06); ctx.quadraticCurveTo(s * .45, -s * .05, s * .38, s * .3); ctx.quadraticCurveTo(0, s * .55, -s * .38, s * .3); ctx.fill();
+  [[-.42, -.3, .5], [-.15, -.55, .15], [.15, -.55, -.15], [.42, -.3, -.5]].forEach(function(q){ ctx.beginPath(); ctx.ellipse(q[0] * s, q[1] * s, s * .13, s * .17, q[2], 0, TAU); ctx.fill(); });
+  ctx.restore();
+}
+function drawSock(ctx, x, y, s){
+  ctx.save(); ctx.translate(x, y); ctx.rotate(.18);
+  var p = new Path2D(); p.moveTo(-s * .2, 0); p.lineTo(s * .2, 0); p.lineTo(s * .22, s * .7); p.quadraticCurveTo(s * .7, s * .72, s * .7, s * .92); p.quadraticCurveTo(s * .66, s * 1.06, s * .2, s * 1.04); p.quadraticCurveTo(-s * .22, s * 1.04, -s * .22, s * .8); p.closePath();
+  ctx.fillStyle = '#f6efe2'; ctx.fill(p);
+  ctx.save(); ctx.clip(p); ctx.fillStyle = P.rub; for (var i = 0; i < 4; i++) ctx.fillRect(-s, s * (.12 + i * .22), s * 2, s * .1); ctx.restore();
+  ctx.strokeStyle = 'rgba(52,36,24,.9)'; ctx.lineWidth = Math.max(.6, s * .07); ctx.stroke(p);
+  ctx.restore();
+}
+function drawBiscuit(ctx, x, y, r){
+  ctx.save();
+  ctx.fillStyle = '#d9a35f'; ctx.strokeStyle = 'rgba(52,36,24,.9)'; ctx.lineWidth = Math.max(.6, r * .12);
+  ctx.beginPath(); ctx.arc(x, y, r, PI, TAU); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(110,62,24,.8)'; [[-.45, -.3], [0, -.6], [.4, -.25], [-.1, -.2]].forEach(function(q){ ctx.beginPath(); ctx.arc(x + q[0] * r, y + q[1] * r, r * .09, 0, TAU); ctx.fill(); });
+  ctx.restore();
+}
+function drawMedallion(ctx, cx, cy, R){
+  gild(ctx, circlePath(cx, cy, R), cx - R, cy - R, R * 2, R * 2, 1);
+  for (var i = 0; i < 28; i++){
+    var a = i / 28 * TAU, px = cx + Math.cos(a) * R * .86, py = cy + Math.sin(a) * R * .86;
+    ctx.fillStyle = 'rgba(104,64,12,.6)'; ctx.beginPath(); ctx.arc(px, py, R * .028 + .3, 0, TAU); ctx.fill();
+  }
+  var g = ctx.createRadialGradient(cx - R * .2, cy - R * .25, R * .1, cx, cy, R * .72); g.addColorStop(0, '#4277de'); g.addColorStop(1, '#10296a');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * .72, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(46,28,14,.85)'; ctx.lineWidth = .8; ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R * .72, 0, TAU); ctx.clip();
+  filigree(ctx, cx - R * .72, cy - R * .72, R * 1.44, rng(5), 'rgba(253,248,236,.75)');
+  ctx.restore();
+  initialLetter(ctx, '宝', cx, cy, R * .86, 'gold', 'zh');
+}
+
+/* ================= 每页页边的小东西 ================= */
+/* 每样返回 {rect, draw, say}；rect 让藤蔓绕开，也是点它冒话的范围 */
+function tailFrag(){ return subCells(STASH, 14, 2, 20, 8); }
+function dz1(Q){
+  var B = Q.B, c = Q.cell, w = 6 * c, h = 6 * c;
+  var x = B.recto ? B.W - w - B.W * .07 : B.W * .07, y = B.H - h * .62;
+  return [{rect:{x:x - 2, y:y - 2, w:w + 4, h:B.H - y + 2},
+    draw:function(ctx){ drawCells(ctx, tailFrag(), SPAL, x, y, c, Q.dpr, OUTL); },
+    say:{zh:'这里没有狐狸。', en:'No fox here.'}}];
+}
+function dz2(Q){
+  var B = Q.B, c = Q.cell, z = BZ(B), sw = 20 * c, sh = 12 * c;
+  var sx = z.x + z.w - sw - c, sy = z.fl - sh, fx = z.x + c, fy = z.fl - sh;
+  var tip = {x:sx + 16.5 * c, y:sy + 2 * c};
+  var start = {x:B.recto ? B.W - B.mo * .42 : B.mo * .42, y:B.tt + B.th * .25};
+  var items = [];
+  items.push({rect:{x:sx, y:sy - c, w:sw, h:sh + c},
+    draw:function(ctx){
+      var r = rng(21);
+      for (var i = 0; i < 11; i++){
+        var t = i / 10, bx = lerp(start.x, tip.x, t * t), by = lerp(start.y, tip.y, t) - Math.sin(t * PI) * B.mb * .1;
+        var s = c * (.45 + t * .5);
+        ctx.save(); ctx.translate(bx + (r() - .5) * c * 2, by + (r() - .5) * c * 1.5); ctx.rotate(r() * PI);
+        var p = new Path2D(); p.moveTo(0, -s); p.lineTo(s * .8, 0); p.lineTo(0, s); p.lineTo(-s * .8, 0); p.closePath();
+        gild(ctx, p, -s, -s, s * 2, s * 2, .4); ctx.restore();
+      }
+      drawCells(ctx, cells(STASH, SEYES, 'peek', null, 1), SPAL, sx, sy, c, Q.dpr, OUTL);
+    }, say:{zh:'尾巴里什么也没有。', en:'Nothing in my tail.'}});
+  items.push({rect:{x:fx, y:fy, w:sw + 7 * c, h:sh},
+    draw:function(ctx){
+      drawCells(ctx, cells(FETCH, FEYES, 'happy'), FPAL, fx, fy, c, Q.dpr, OUTL);
+      drawSock(ctx, fx + 12.6 * c, fy + 7.6 * c, c * 4.4);
+      drawBiscuit(ctx, fx + sw + 2.6 * c, z.fl - c * .6, c * 2.2);
+      ctx.save(); ctx.strokeStyle = '#E2552B'; ctx.lineWidth = Math.max(.8, c * .35); ctx.lineCap = 'round'; ctx.beginPath();
+      var hx = fx + sw + 1.2 * c, hy = fy + 3 * c; ctx.moveTo(hx, hy); ctx.bezierCurveTo(hx + 3 * c, hy - 2 * c, hx + 2 * c, hy + 3 * c, hx + 5 * c, hy + 1.5 * c); ctx.stroke(); ctx.restore();
+    }, say:{zh:'袜子也算线索。', en:'The sock is a clue too.'}});
+  return items;
+}
+function dz3(Q){
+  var B = Q.B, c = Q.cell, z = BZ(B), F = Q.F, items = [];
+  var sl = Math.min(z.w * .27, z.h * 1.55), rh = Math.min(z.h * 1.05, B.mb * .82);
+  var snx = z.x + 4;
+  items.push({rect:{x:snx, y:z.fl - sl * .55, w:sl, h:sl * .55},
+    draw:function(ctx){ drawSnail(ctx, snx, z.fl, sl, {trail:snx + 2}); }, say:{zh:'只吃一点点空白。', en:'Just a little blank.'}});
+  var kx = z.x + z.w * .58;
+  items.push({rect:{x:kx - rh * .58, y:z.fl - rh, w:rh * 1.0, h:rh},
+    draw:function(ctx){ drawCat(ctx, kx, z.fl, rh, {flip:true, helmet:true, lance:true, lanceAng:-.12, lanceLen:80, shield:true, spark:[39, -66]}); }, say:{zh:'站住！', en:'Halt!'}});
+  var sx2 = z.x + z.w * .88, rh2 = rh * .86;
+  items.push({rect:{x:sx2 - rh2 * .3, y:z.fl - rh2 * 1.15, w:rh2 * .7, h:rh2 * 1.15},
+    draw:function(ctx){ drawRabbit(ctx, sx2, z.fl, rh2, {col:P.kun, helmet:true, sleep:true, flop:true}); drawZzz(ctx, sx2 + rh2 * .2, z.fl - rh2 * .95, rh2 * .22, P.bl); }, say:{zh:'Zzz……', en:'Zzz...'}});
+  /* 正文里空出来的那一截（{p}）就是猫走过去的地方：一串越踩越淡的墨脚印 */
+  var gap = null;
+  F.lines.forEach(function(ln){ ln.items.forEach(function(it){ if (it.kind === 'obj' && it.obj === 'paws') gap = {x:it.x, w:it.w, base:ln.base}; }); });
+  if (gap){
+    var fs = F.fs, ps = fs * .6, mid = gap.base - fs * .38;
+    items.push({rect:{x:gap.x, y:gap.base - fs * 1.05, w:gap.w, h:fs * 1.3}, noAvoid:true,
+      draw:function(ctx){
+        for (var i = 0; i < 4; i++){
+          var px = gap.x + fs * (.5 + i * .86), py = mid + (i % 2 ? fs * .2 : -fs * .2);
+          pawPrint(ctx, px, py, ps, PI / 2 + (i % 2 ? .12 : -.12), (.64 - i * .1).toFixed(2));
+        }
+      }, say:{zh:'不是缺字。', en:'Not a missing word.'}});
+  }
+  return items;
+}
+function dz4(Q){
+  var B = Q.B, z = BZ(B), F = Q.F, items = [], o = OZ(B);
+  var objLine = null;
+  F.lines.forEach(function(ln){ ln.items.forEach(function(it){ if (it.kind === 'obj') objLine = ln; }); });
+  var br = Math.min(o.w * .34, 13, B.mo * .3);
+  if (br >= 8){
+    var by = objLine ? objLine.base - F.fs * .3 : B.tt + B.th * .6;
+    items.push({rect:{x:o.cx - br - 2, y:by - br - 2, w:br * 2 + 4, h:br * 2 + 4},
+      draw:function(ctx){ drawBall(ctx, o.cx, by, br, P.hei); sparkle(ctx, o.cx - br * 1.05, by - br * 1.1, br * .32); }, say:{zh:'。', en:'Full stop.'}});
+  }
+  var rh = Math.min(z.h * 1.05, B.mb * .82), kx = z.x + z.w * .6;
+  items.push({rect:{x:kx - rh * .45, y:z.fl - rh, w:rh * .9, h:rh},
+    draw:function(ctx){ drawCat(ctx, kx, z.fl, rh, {flip:true, helmet:true, lance:true, lanceAng:-1.52, lanceLen:92, hand:[27, -29], wide:true}); }, say:{zh:'我没眨眼。', en:'I did not blink.'}});
+  var sx2 = z.x + z.w * .86, rh2 = rh * .86;
+  items.push({rect:{x:sx2 - rh2 * .3, y:z.fl - rh2 * 1.15, w:rh2 * .7, h:rh2 * 1.15},
+    draw:function(ctx){ drawRabbit(ctx, sx2, z.fl, rh2, {col:P.kun, helmet:true, sleep:true, flop:true}); drawZzz(ctx, sx2 + rh2 * .2, z.fl - rh2 * .95, rh2 * .22, P.bl); }, say:{zh:'（守着呢）', en:'(On guard.)'}});
+  var sl = Math.min(z.w * .27, z.h * 1.55), snx = z.x + z.w * .14;
+  items.push({rect:{x:snx, y:z.fl - sl * .55, w:sl, h:sl * .55},
+    draw:function(ctx){
+      drawSnail(ctx, snx, z.fl, sl, {trail:z.w * .14 + 4});
+      ctx.save(); ctx.strokeStyle = P.rub; ctx.lineWidth = Math.max(1, sl * .025); ctx.lineCap = 'round';
+      for (var i = 0; i < 3; i++){ var tx = snx + sl * (.3 + i * .09); ctx.beginPath(); ctx.moveTo(tx, z.fl - sl * .78); ctx.lineTo(tx + sl * .02, z.fl - sl * .62); ctx.stroke(); }
+      ctx.restore();
+    }, say:{zh:'我只是路过。', en:'Just passing by.'}});
+  return items;
+}
+function dz5(Q){
+  var B = Q.B, c = Q.cell, z = BZ(B), F = Q.F, items = [], o = OZ(B);
+  var sl = Math.min(z.w * .30, z.h * 1.7), shx = z.x + z.w * .14;
+  items.push({rect:{x:shx + sl * .15, y:z.fl - sl * .55, w:sl * .5, h:sl * .55},
+    draw:function(ctx){ drawSnail(ctx, shx, z.fl, sl, {hide:true}); }, say:{zh:'不在家。', en:'Nobody home.'}});
+  var rh2 = Math.min(z.h * .62, sl * .5), kx2 = shx + sl * .42;
+  items.push({rect:{x:kx2 - rh2 * .4, y:z.fl - sl * .5 - rh2 * 1.05, w:rh2 * .9, h:rh2 * .95},
+    draw:function(ctx){ drawRabbit(ctx, kx2, z.fl - sl * .5, rh2, {col:P.kun, helmet:true, sleep:true, flop:true, tilt:.2}); drawZzz(ctx, kx2 + rh2 * .35, z.fl - sl * .5 - rh2 * .9, rh2 * .22, P.bl); }, say:{zh:'这壳挺暖和。', en:'This shell is warm.'}});
+  var rh = Math.min(z.h * 1.05, B.mb * .82), kx = z.x + z.w * .74;
+  items.push({rect:{x:kx - rh * .6, y:z.fl - rh, w:rh * 1.25, h:rh},
+    draw:function(ctx){
+      drawCat(ctx, kx, z.fl, rh, {flip:true, helmet:true, lance:true, lanceAng:.04, lanceLen:92, shield:true, tilt:-.1, spark:[39, -66]});
+      ctx.save(); ctx.strokeStyle = INKV; ctx.lineWidth = Math.max(.7, rh * .018); ctx.lineCap = 'round';
+      for (var i = 0; i < 3; i++){ var yy = z.fl - rh * (.2 + i * .14); ctx.beginPath(); ctx.moveTo(kx + rh * .46, yy); ctx.lineTo(kx + rh * (.6 + (i % 2) * .05), yy - rh * .02); ctx.stroke(); }
+      ctx.restore();
+    }, say:{zh:'冲啊——', en:'Charge!'}});
+  var last = F.lines[F.lines.length - 1];
+  if (o.w >= 6 * c + 2){
+    var fx = o.cx - 3 * c, fy = last.base - 4 * c;
+    items.push({rect:{x:fx - 2, y:fy - 2 * c, w:6 * c + 4, h:6 * c + 2 * c},
+      draw:function(ctx){ drawCells(ctx, tailFrag(), SPAL, fx, fy, c, Q.dpr, OUTL); sparkle(ctx, fx + 2.5 * c, fy + .5 * c, c * 1.6); }, say:{zh:'（亮了一下）', en:'(A flash.)'}});
+  }
+  return items;
+}
+function sketchCat(ctx, x, y, s){
+  ctx.save(); ctx.translate(x, y); ctx.strokeStyle = INKV; ctx.lineWidth = Math.max(.6, s * .05); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.ellipse(0, -s * .3, s * .42, s * .3, 0, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.arc(s * .38, -s * .72, s * .22, 0, TAU); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s * .22, -s * .86); ctx.lineTo(s * .26, -s * 1.04); ctx.lineTo(s * .36, -s * .92); ctx.moveTo(s * .44, -s * .93); ctx.lineTo(s * .56, -s * 1.04); ctx.lineTo(s * .58, -s * .84); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-s * .4, -s * .32); ctx.quadraticCurveTo(-s * .75, -s * .5, -s * .62, -s * .9); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s * .58, -s * .66); ctx.lineTo(s * 1.05, -s * 1.02); ctx.stroke();
+  ctx.fillStyle = INKV; ctx.beginPath(); ctx.arc(s * .32, -s * .74, s * .03 + .3, 0, TAU); ctx.arc(s * .46, -s * .74, s * .03 + .3, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function sketchKnight(ctx, x, y, s){
+  ctx.save(); ctx.translate(x, y); ctx.strokeStyle = INKV; ctx.lineWidth = Math.max(.6, s * .05); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(0, -s * .78, s * .16, 0, TAU); ctx.moveTo(-s * .16, -s * .8); ctx.lineTo(s * .16, -s * .8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, -s * .62); ctx.lineTo(0, -s * .25); ctx.moveTo(0, -s * .25); ctx.lineTo(-s * .16, 0); ctx.moveTo(0, -s * .25); ctx.lineTo(s * .16, 0); ctx.moveTo(-s * .22, -s * .5); ctx.lineTo(s * .24, -s * .45); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s * .24, -s * .2); ctx.lineTo(s * .42, -s * 1.1); ctx.stroke();
+  ctx.fillStyle = P.rub; ctx.beginPath(); ctx.moveTo(s * .41, -s * 1.08); ctx.lineTo(s * .62, -s * 1.02); ctx.lineTo(s * .44, -s * .94); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function sketchPillow(ctx, x, y, s){
+  ctx.save(); ctx.translate(x, y); ctx.strokeStyle = INKV; ctx.lineWidth = Math.max(.6, s * .05); ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(-s * .5, -s * .1); ctx.quadraticCurveTo(0, -s * .02, s * .5, -s * .1); ctx.quadraticCurveTo(s * .58, -s * .35, s * .5, -s * .6); ctx.quadraticCurveTo(0, -s * .68, -s * .5, -s * .6); ctx.quadraticCurveTo(-s * .58, -s * .35, -s * .5, -s * .1); ctx.closePath();
+  ctx.fillStyle = 'rgba(205,188,236,.45)'; ctx.fill(); ctx.stroke();
+  ctx.fillStyle = P.bl; ctx.font = 'italic 700 ' + (s * .34) + 'px ' + FL; ctx.fillText('z', s * .32, -s * .72);
+  ctx.restore();
+}
+function dz6(Q){
+  var B = Q.B, c = Q.cell, z = BZ(B), items = [], o = OZ(B);
+  var sw = 20 * c, sh = 12 * c, fx = z.x, fy = z.fl - sh;
+  items.push({rect:{x:fx, y:fy, w:sw + 2 * c, h:sh},
+    draw:function(ctx){ drawCells(ctx, cells(FETCH_UP, FEYES, 'happy'), FPAL, fx, fy, c, Q.dpr, OUTL); drawQuill(ctx, fx + 12.6 * c, fy + 8.4 * c, fx + 25.5 * c, fy + 4.6 * c, c * 1.3); }, say:{zh:'画的是我。', en:'That is me.'}});
+  var sx = z.x + z.w - sw - c, sy = z.fl - sh;
+  items.push({rect:{x:sx, y:sy, w:sw, h:sh},
+    draw:function(ctx){ drawCells(ctx, cells(STASH, SEYES, 'happy', SBLUSH), SPAL, sx, sy, c, Q.dpr, OUTL); }, say:{zh:'这回一片没藏。', en:'Not hiding any this time.'}});
+  var qEnd = fx + 26 * c, ks = Math.min(z.h * .62, 9 * c, (sx - qEnd) / 2);
+  if (ks > 8){
+    var kx = (qEnd + sx) / 2 - ks * .15;
+    items.push({rect:{x:kx - ks * .8, y:z.fl - ks * 1.1, w:ks * 1.9, h:ks * 1.1}, draw:function(ctx){ sketchCat(ctx, kx, z.fl - 2, ks); }, say:{zh:'这只也叼着笔。', en:'This one holds a pen too.'}});
+  }
+  /* 蜗牛已经爬上正文最后一行，脸朝字，在读 */
+  var F = Q.F, last = F.lastLine, sl = F.fs * 2.7, gapX = F.fs * .5;
+  var onLine = last && (B.tr + B.mo * .3) - (last.end + gapX) >= sl;
+  var snx = onLine ? last.end + gapX : z.x + z.w * .5 - F.fs * 1.4, sny = onLine ? last.base + F.fs * .1 : z.fl;
+  if (!onLine) sl = Math.min(sl, z.h * 1.4);
+  items.push({rect:{x:snx, y:sny - sl * .55, w:sl, h:sl * .55},
+    draw:function(ctx){ drawSnail(ctx, snx + sl, sny, sl, {specs:true, flip:true}); }, say:{zh:'读到第三个字了。', en:'I am on word three.'}});
+  var br = Math.min(o.w * .3, 11);
+  if (br >= 6){
+    [[.34, P.fen, '粉的归我。', 'Pink is mine.'], [.66, P.zi, '紫的归我。', 'Purple is mine.']].forEach(function(q, i){
+      var by = B.tt + B.th * q[0];
+      items.push({rect:{x:o.cx - br - 3, y:by - br * 3.4, w:br * 2 + 6, h:br * 4.4},
+        draw:function(ctx){
+          ctx.save(); ctx.strokeStyle = q[1]; ctx.globalAlpha = .55; ctx.lineWidth = br * .5; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(o.cx + br * .2, by - br * 3.2); ctx.bezierCurveTo(o.cx - br * 1.2, by - br * 2.4, o.cx + br * 1.1, by - br * 1.6, o.cx, by - br * .6); ctx.stroke(); ctx.restore();
+          drawBall(ctx, o.cx, by, br, q[1]);
+        }, say:{zh:q[2], en:q[3]}});
+    });
+  }
+  var ts = Math.min(B.mt * .62, 18);
+  var kx2 = B.recto ? B.tl + B.tw * .42 : B.tl + B.tw * .42, ky = B.mt * .9;
+  items.push({rect:{x:kx2 - ts * .3, y:ky - ts * 1.15, w:ts * 1.0, h:ts * 1.2}, draw:function(ctx){ sketchKnight(ctx, kx2, ky, ts); }, say:{zh:'清醒宝画的骑士。', en:'Awake Bao drew this knight.'}});
+  var px2 = B.tl + B.tw * .62;
+  items.push({rect:{x:px2 - ts * .6, y:ky - ts * .8, w:ts * 1.2, h:ts * .85}, draw:function(ctx){ sketchPillow(ctx, px2, ky, ts); }, say:{zh:'困困宝画的枕头。', en:'Sleepy Bao drew this pillow.'}});
+  return items;
+}
+function dzC(Q){
+  var B = Q.B, c = Q.cell, z = BZ(B), items = [];
+  var cs = Math.min(z.h * .8 / 119, z.w * .32 / 196), cw = 196 * cs, ch = 119 * cs, cx = z.x + 2, cy = z.fl - ch;
+  items.push({rect:{x:cx, y:cy - 30 * cs, w:cw, h:ch + 30 * cs},
+    draw:function(ctx){ var k = drawClawd(ctx, cx, cy, cs, Q.dpr, {raise:true}); drawQuill(ctx, k.claw.x + 2 * cs, k.claw.y + 14 * cs, k.claw.x + cw * .3, k.claw.y - ch * .55, ch * .12); }, say:{zh:'（点头。没有嘴。）', en:'(A nod. No mouth.)'}});
+  var br = Math.min(z.h * .2, 12), bx = cx + cw + br * 2.4;
+  [[P.fen, '粉的。', 'Pink.'], [P.zi, '紫的。', 'Purple.'], [P.hei, '句号也是我。', 'The full stop is me too.']].forEach(function(q, i){
+    var x = bx + i * br * 2.6, y = z.fl - br;
+    items.push({rect:{x:x - br, y:y - br, w:br * 2, h:br * 2}, draw:function(ctx){ drawBall(ctx, x, y, br, q[0]); }, say:{zh:q[1], en:q[2]}});
+  });
+  var sw = 20 * c, sh = 12 * c, fx = z.x + z.w - sw, fy = z.fl - sh;
+  items.push({rect:{x:fx, y:fy, w:sw, h:sh},
+    draw:function(ctx){ drawCells(ctx, cells(FETCH, FEYES, 'happy', FBLUSH), FPAL, fx, fy, c, Q.dpr, OUTL); }, say:{zh:'踩肚子是我的活。', en:'Belly-stepping is my job.'}});
+  return items;
+}
+function dzE(Q){
+  var B = Q.B, z = BZ(B), items = [];
+  var R = clamp(B.tw * .12, 18, 40), mx = B.tr - R - 4, my = z.fl - R - 2;
+  items.push({rect:{x:mx - R, y:my - R, w:R * 2, h:R * 2}, gold:true,
+    draw:function(ctx){
+      ctx.save(); ctx.strokeStyle = INKV; ctx.lineWidth = .8;
+      [[-1, .7], [1, .9]].forEach(function(q){ ivyLeaf(ctx, mx + q[0] * R * .9, my + R * .78, PI / 2 + q[0] * .9, R * .5, 'gold'); });
+      ctx.restore();
+      drawMedallion(ctx, mx, my, R);
+    }, say:{zh:'给你的。', en:'For you.'}});
+  var sl = Math.min(z.w * .26, z.h * 1.5), snx = z.x + 2;
+  items.push({rect:{x:snx, y:z.fl - sl * .55, w:sl, h:sl * .55}, draw:function(ctx){ drawSnail(ctx, snx, z.fl, sl, {specs:true}); }, say:{zh:'一年后见。', en:'See you in a year.'}});
+  return items;
+}
+var DZ = [null, null, dz1, dz2, dz3, dz4, dz5, dz6, dzC, dzE];
+
+/* ================= 页面 ================= */
+function bodyLH(fs, lang){ return fs * (lang === 'en' ? 1.5 : 1.76); }
+function headSegs(pg, lang){
+  var h = pg.head[lang];
+  if (pg.k === 'colo') return [{t:h[0], st:'h'}];
+  if (lang === 'en') return [{t:h[0], st:'h'}, {t:' · ' + h[1] + ' · ', st:'i'}, {t:'Good for:', st:'tagB'}, {t:' ' + h[2] + '. ', st:'n'}, {t:'Bad for:', st:'tagR'}, {t:' ' + h[3] + '.', st:'n'}];
+  return [{t:h[0], st:'h'}, {t:'　' + h[1] + '　', st:'n'}, {t:'宜', st:'tagB'}, {t:h[2] + '　', st:'n'}, {t:'忌', st:'tagR'}, {t:h[3], st:'n'}];
+}
+function layEntry(pg, B, fs, lang){
+  var hfs = fs * (pg.k === 'colo' ? 1.5 : 1.1), hlh = hfs * 1.45;
+  var segs = headSegs(pg, lang).map(function(s){ return Object.assign({fs:s.st === 'h' ? hfs : hfs * .84}, s); });
+  var head = flow([{segs:segs, align:'left'}], {fs:hfs, lh:hlh, lang:lang, x:B.tl, w:B.tw, y:B.tt});
+  var y = B.tt + head.height, latin = null;
+  if (pg.latin){ latin = {y:y + fs * .9, fs:fs * .82}; y += fs * 1.45; }
+  y += fs * .32;
+  var lh = bodyLH(fs, lang);
+  var paras = pg[lang].slice();
+  if (pg.sign) paras.push({segs:[{t:pg.sign[lang], st:'r'}], align:'right'});
+  var body = flow(paras, {fs:fs, lh:lh, lang:lang, x:B.tl, w:B.tw, y:y, initial:true, initLines:lang === 'en' ? 3 : 3, pilcrow:true});
+  return {head:head, latin:latin, body:body, height:(y - B.tt) + body.height, hfs:hfs};
+}
+function layEnd(pg, B, fs, lang){
+  var f = fs * .94, lh = bodyLH(f, lang);
+  return flow(pg[lang], {fs:f, lh:lh, lang:lang, x:B.tl, w:B.tw, y:B.tt + fs * .4, initial:true, initLines:2, pilcrow:true});
+}
+function drawFolio(ctx, B, i, lang){
+  ctx.save(); ctx.font = 'italic ' + Math.max(9, B.W * .026) + 'px ' + FL; ctx.fillStyle = 'rgba(96,70,46,.78)';
+  var t = 'fol. ' + roman(i + 1), w = ctx.measureText(t).width;
+  ctx.fillText(t, B.recto ? B.W - B.mo * .28 - w : B.mo * .28, B.mt * .52);
+  ctx.restore();
+}
+function roman(n){
+  var map = [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iiij'], [1, 'i']], out = '';
+  for (var k = 0; k < map.length; k++) while (n >= map[k][0]){ out += map[k][1]; n -= map[k][0]; }
+  return out.replace(/i$/, n === 0 && out.length > 1 ? 'j' : 'i');
+}
+function renderEntry(ctx, idx, pg, B, fs, lang, dpr, hot){
+  var L = layEntry(pg, B, fs, lang);
+  drawRuling(ctx, B, L.body, null);
+  var c = cellFor(clamp(B.mb * .037, 1.6, 4.6), dpr);
+  var Q = {B:B, F:L.body, dpr:dpr, cell:c, lang:lang};
+  var items = DZ[idx] ? DZ[idx](Q) : [];
+  var avoid = items.filter(function(it){ return !it.noAvoid; }).map(function(it){ return it.rect; });
+  avoid.push({x:B.recto ? B.W - B.mo * .9 : 0, y:0, w:B.mo * .9, h:B.mt * .8});
+  decorate(ctx, B, pg.lvl, avoid, pg.seed, pg.goldy);
+  var ib = L.body.initBox;
+  initialSpray(ctx, B, ib, rng(pg.seed + 3));
+  drawInitial(ctx, ib.x, ib.y, ib.s, L.body.initCh, pg.sch, lang, pg.seed);
+  drawFlow(ctx, L.head, lang, pg.seed + 1);
+  var hl = L.head.lastLine;
+  if (pg.k === 'day') lineFiller(ctx, hl.end + L.hfs * .5, B.tr - L.hfs * .3, hl.base - L.hfs * .32, L.hfs * .36);
+  if (L.latin){ ctx.save(); ctx.font = 'italic ' + L.latin.fs + 'px ' + FL; ctx.fillStyle = P.rub; ctx.fillText(pg.latin, B.tl, L.latin.y); ctx.restore(); }
+  drawFlow(ctx, L.body, lang, pg.seed + 2);
+  items.forEach(function(it){ it.draw(ctx); hot.push({x:it.rect.x, y:it.rect.y, w:it.rect.w, h:it.rect.h, say:it.say, gold:it.gold}); });
+  drawFolio(ctx, B, idx, lang);
+}
+function renderEnd(ctx, idx, pg, B, fs, lang, dpr, hot){
+  var F = layEnd(pg, B, fs, lang);
+  drawRuling(ctx, B, F, null);
+  var Q = {B:B, F:F, dpr:dpr, cell:cellFor(clamp(B.mb * .037, 1.6, 4.6), dpr), lang:lang};
+  var items = dzE(Q);
+  var ib = F.initBox;
+  drawInitial(ctx, ib.x, ib.y, ib.s, F.initCh, 'D', lang, pg.seed);
+  ctx.save(); ctx.globalAlpha = .9; drawFlow(ctx, F, lang, pg.seed); ctx.restore();
+  items.forEach(function(it){ it.draw(ctx); hot.push({x:it.rect.x, y:it.rect.y, w:it.rect.w, h:it.rect.h, say:it.say, gold:it.gold}); });
+  drawFolio(ctx, B, idx, lang);
+}
+function renderTitle(ctx, idx, pg, B, fs, lang, dpr, hot){
+  var T = TITLE[lang], r = rng(pg.seed);
+  decorate(ctx, B, 2, [{x:B.recto ? B.W - B.mo * .9 : 0, y:0, w:B.mo * .9, h:B.mt * .8}], pg.seed, false);
+  var free = Math.max(0, B.th - titleHeight(B, fs, lang));
+  var y = B.tt + free * .32 + fs * 1.1, cx = B.tl + B.tw / 2;
+  var inc = 'Incipit liber marginum', f1 = 'italic 700 ' + (fs * 1.05) + 'px ' + FL;
+  ctx.font = f1; var iw = 0, chars = inc.split(''), sp = fs * .05, k;
+  for (k = 0; k < chars.length; k++) iw += ctx.measureText(chars[k]).width + sp;
+  var ix = cx - iw / 2, ci = 0;
+  for (k = 0; k < chars.length; k++){ ctx.fillStyle = chars[k] === ' ' ? P.ink : ((ci++ % 2) ? P.bl : P.rub); ctx.fillText(chars[k], ix, y); ix += ctx.measureText(chars[k]).width + sp; }
+  y += fs * .9;
+  var ts = Math.min(B.tw / 5.3, fs * 3.3), pw = ts * 4 + ts * 1.1, ph = ts * 1.62, px = cx - pw / 2, py = y;
+  gild(ctx, rectPath(px, py, pw, ph), px, py, pw, ph, .9);
+  var b = Math.max(2.5, ts * .09);
+  ctx.fillStyle = P.pk; ctx.fillRect(px + b, py + b, pw - b * 2, ph - b * 2);
+  var g = ctx.createLinearGradient(px, py, px + pw, py + ph); g.addColorStop(0, '#3c6fd6'); g.addColorStop(1, '#122a6c');
+  var ib2 = b + Math.max(1.5, ts * .05);
+  ctx.fillStyle = g; ctx.fillRect(px + ib2, py + ib2, pw - ib2 * 2, ph - ib2 * 2);
+  ctx.save(); ctx.beginPath(); ctx.rect(px + ib2, py + ib2, pw - ib2 * 2, ph - ib2 * 2); ctx.clip();
+  for (k = 0; k < 4; k++) filigree(ctx, px + ib2 + k * (pw - ib2 * 2) / 4, py + ib2, (pw - ib2 * 2) / 4, r, 'rgba(253,248,236,.55)');
+  ctx.restore();
+  [[px, py], [px + pw, py], [px, py + ph], [px + pw, py + ph]].forEach(function(q){ bezant(ctx, q[0], q[1], Math.max(2, ts * .08), 0, false); });
+  var tch = Array.from(T.title);
+  for (k = 0; k < tch.length; k++) initialLetter(ctx, tch[k], px + ts * .55 + ts * (k + .5), py + ph / 2, ts * .92, 'gold', 'zh');
+  y = py + ph + fs * 1.35;
+  if (lang === 'en'){ ctx.save(); ctx.font = 'italic 700 ' + (fs * 1.15) + 'px ' + FL; ctx.fillStyle = P.ink; var ew = ctx.measureText(T.entitle).width; ctx.fillText(T.entitle, cx - ew / 2, y); ctx.restore(); y += fs * 1.35; }
+  ctx.save(); ctx.font = '600 ' + (fs * .95) + 'px ' + (lang === 'en' ? FL : FK); ctx.fillStyle = P.rub;
+  var sw = ctx.measureText(T.sub).width; ctx.fillText(T.sub, cx - sw / 2, y); ctx.restore();
+  y += fs * .95;
+  lineFiller(ctx, B.tl + B.tw * .18, B.tr - B.tw * .18, y, fs * .34);
+  y += fs * 1.55;
+  ctx.save(); ctx.font = (lang === 'en' ? 'italic 700 ' : '700 ') + (fs * 1.12) + 'px ' + (lang === 'en' ? FL : FK); ctx.fillStyle = P.rub;
+  var hw = ctx.measureText(T.head).width; ctx.fillText(T.head, cx - hw / 2, y); ctx.restore();
+  y += fs * .55;
+  var lh = bodyLH(fs, lang);
+  var F = flow(T.rules, {fs:fs, lh:lh, lang:lang, x:B.tl, w:B.tw, y:y, pilcrow:true});
+  drawRuling(ctx, B, F, null);
+  drawFlow(ctx, F, lang, pg.seed);
+  y += F.height + fs * .6;
+  var F2 = flow([{segs:[{t:T.note, st:'i'}], align:'center'}], {fs:fs * .9, lh:lh, lang:lang, x:B.tl, w:B.tw, y:y});
+  drawFlow(ctx, F2, lang, pg.seed + 1);
+  drawFolio(ctx, B, idx, lang);
+}
+function titleHeight(B, fs, lang){
+  var T = TITLE[lang], ts = Math.min(B.tw / 5.3, fs * 3.3), lh = bodyLH(fs, lang);
+  var y = fs * 1.1 + fs * .9 + ts * 1.62 + fs * 1.35 + (lang === 'en' ? fs * 1.35 : 0) + fs * .95 + fs * 1.55 + fs * .55;
+  var F = flow(T.rules, {fs:fs, lh:lh, lang:lang, x:B.tl, w:B.tw, y:0, pilcrow:true});
+  var F2 = flow([{segs:[{t:T.note, st:'i'}], align:'center'}], {fs:fs * .9, lh:lh, lang:lang, x:B.tl, w:B.tw, y:0});
+  return y + F.height + fs * .6 + F2.height;
+}
+
+/* 卷首图：抄经房的夜 */
+function renderFrontis(ctx, idx, pg, W, H, side, fs, lang, dpr, hot){
+  var r = rng(pg.seed);
+  var m = Math.max(16, W * .075), gin = side === 'v' ? 0 : W * .012;
+  var cf = fs * .92, clh = bodyLH(cf, lang);
+  var capF = flow([pg.cap[lang]], {fs:cf, lh:clh, lang:lang, x:m + gin, w:W - m * 2 - gin * 1.4, y:0});
+  var fy = Math.max(26, H * .062), fx = m + gin, fw = W - m * 2 - gin * 1.4;
+  var fh = H - fy - capF.height - Math.max(34, H * .085);
+  var b = Math.max(4, fw * .02);
+  gild(ctx, rectPath(fx, fy, fw, fh), fx, fy, fw, fh, 1);
+  ctx.fillStyle = P.pk; ctx.fillRect(fx + b, fy + b, fw - b * 2, fh - b * 2);
+  ctx.fillStyle = 'rgba(253,248,236,.9)';
+  for (var t = fx + b * 2; t < fx + fw - b; t += b * 1.6){ ctx.beginPath(); ctx.arc(t, fy + b * 1.4, b * .16, 0, TAU); ctx.arc(t, fy + fh - b * 1.4, b * .16, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = P.blD; ctx.fillRect(fx + b * 1.8, fy + b * 1.8, fw - b * 3.6, fh - b * 3.6);
+  var px = fx + b * 2.3, py = fy + b * 2.3, pw = fw - b * 4.6, ph = fh - b * 4.6;
+  ctx.save(); ctx.beginPath(); ctx.rect(px, py, pw, ph); ctx.clip();
+  var sky = ctx.createLinearGradient(0, py, 0, py + ph * .75); sky.addColorStop(0, '#0b1a4a'); sky.addColorStop(1, '#1e428f');
+  ctx.fillStyle = sky; ctx.fillRect(px, py, pw, ph);
+  var stp = pw / 7.5;
+  for (var sy = py + stp * .6, row = 0; sy < py + ph * .74; sy += stp * .8, row++){
+    for (var sx = px + (row % 2 ? stp * .5 : 0) + stp * .3; sx < px + pw; sx += stp){
+      var s = stp * .1;
+      ctx.save(); ctx.translate(sx, sy);
+      var st = new Path2D(); for (var q = 0; q < 8; q++){ var a = q / 8 * TAU, rr = q % 2 ? s * .42 : s; if (q) st.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else st.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } st.closePath();
+      gild(ctx, st, -s, -s, s * 2, s * 2, .35); ctx.restore();
+    }
+  }
+  var glowX = px + pw * .5, glowY = py + ph * .33;
+  var gl = ctx.createRadialGradient(glowX, glowY, 2, glowX, glowY, pw * .62);
+  gl.addColorStop(0, 'rgba(255,196,96,.42)'); gl.addColorStop(.35, 'rgba(255,170,80,.16)'); gl.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = gl; ctx.fillRect(px, py, pw, ph); ctx.restore();
+  var ys = py + ph * .30, A = {x:px, y:ys}, Bp = {x:px + pw, y:ys}, apex = {x:px + pw / 2, y:py + ph * .03};
+  var cxL = (apex.x * apex.x - A.x * A.x + (ys - apex.y) * (ys - apex.y)) / (2 * (apex.x - A.x)), rad = cxL - A.x;
+  var cxR = px + pw - (cxL - px);
+  var spand = new Path2D(); spand.moveTo(px, ys);
+  spand.arc(cxL, ys, rad, PI, PI + Math.acos((apex.x - cxL) / rad), false);
+  spand.arc(cxR, ys, rad, TAU - Math.acos((cxR - apex.x) / rad), TAU, false);
+  spand.lineTo(px + pw, py); spand.lineTo(px, py); spand.closePath();
+  ctx.fillStyle = P.rubD; ctx.fill(spand);
+  ctx.save(); ctx.clip(spand);
+  for (var dy = py; dy < ys; dy += pw * .06) for (var dx = px; dx < px + pw; dx += pw * .06){ ctx.fillStyle = 'rgba(244,206,120,.55)'; ctx.beginPath(); ctx.arc(dx + ((dy - py) / (pw * .06) % 2 ? pw * .03 : 0), dy, pw * .006 + .3, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  var arc = new Path2D(); arc.arc(cxL, ys, rad, PI, PI + Math.acos((apex.x - cxL) / rad), false); arc.arc(cxR, ys, rad, TAU - Math.acos((cxR - apex.x) / rad), TAU, false);
+  ctx.save(); ctx.lineWidth = Math.max(2.4, pw * .016); ctx.strokeStyle = goldGrad(ctx, px, py, px + pw, ys); ctx.stroke(arc);
+  ctx.lineWidth = .7; ctx.strokeStyle = 'rgba(52,32,8,.8)'; ctx.translate(0, Math.max(1.2, pw * .008)); ctx.stroke(arc); ctx.translate(0, -Math.max(2.4, pw * .016)); ctx.stroke(arc); ctx.restore();
+  var moon = new Path2D(); var mx = px + pw * .2, my = py + ph * .2, mr = pw * .05;
+  moon.arc(mx, my, mr, 0, TAU); moon.arc(mx + mr * .45, my - mr * .25, mr * .85, 0, TAU);
+  gild(ctx, moon, mx - mr, my - mr, mr * 2, mr * 2, .5, 'evenodd');
+  var chainX = px + pw * .5;
+  ctx.strokeStyle = 'rgba(232,196,110,.9)'; ctx.lineWidth = Math.max(.8, pw * .004); ctx.setLineDash([2, 1.6]);
+  ctx.beginPath(); ctx.moveTo(chainX, apex.y + 2); ctx.lineTo(chainX, glowY - pw * .04); ctx.stroke(); ctx.setLineDash([]);
+  var lamp = new Path2D(); lamp.moveTo(chainX - pw * .05, glowY - pw * .03); lamp.quadraticCurveTo(chainX, glowY + pw * .05, chainX + pw * .05, glowY - pw * .03); lamp.closePath();
+  gild(ctx, lamp, chainX - pw * .05, glowY - pw * .04, pw * .1, pw * .08, .6);
+  var fl = new Path2D(); fl.moveTo(chainX, glowY - pw * .085); fl.quadraticCurveTo(chainX + pw * .018, glowY - pw * .045, chainX, glowY - pw * .03); fl.quadraticCurveTo(chainX - pw * .018, glowY - pw * .045, chainX, glowY - pw * .085);
+  ctx.fillStyle = '#ffd56a'; ctx.fill(fl); ctx.fillStyle = 'rgba(255,255,230,.9)'; ctx.beginPath(); ctx.arc(chainX, glowY - pw * .042, pw * .006, 0, TAU); ctx.fill();
+  var floorY = py + ph * .74;
+  var fg = ctx.createLinearGradient(0, floorY, 0, py + ph); fg.addColorStop(0, '#1f7a52'); fg.addColorStop(1, '#0b4a31');
+  ctx.fillStyle = fg; ctx.fillRect(px, floorY, pw, ph);
+  ctx.strokeStyle = 'rgba(180,235,200,.28)'; ctx.lineWidth = .7;
+  for (var tl = -6; tl <= 12; tl++){ ctx.beginPath(); ctx.moveTo(px + tl * pw / 7, floorY); ctx.lineTo(px + (tl - 2.2) * pw / 7, py + ph); ctx.moveTo(px + tl * pw / 7, floorY); ctx.lineTo(px + (tl + 2.2) * pw / 7, py + ph); ctx.stroke(); }
+  gild(ctx, rectPath(px, floorY - 1.2, pw, 2.4), px, floorY - 1.2, pw, 2.4, .4);
+  var wood = function(x0, y0, w0, h0){ var wg = ctx.createLinearGradient(x0, y0, x0, y0 + h0); wg.addColorStop(0, '#9a5d33'); wg.addColorStop(1, '#5a3219'); ctx.fillStyle = wg; ctx.fillRect(x0, y0, w0, h0); ctx.strokeStyle = 'rgba(40,20,8,.85)'; ctx.lineWidth = .7; ctx.strokeRect(x0, y0, w0, h0); };
+  var bnX = px + pw * .03, bnW = pw * .25, bnY = py + ph * .70;
+  wood(bnX + bnW * .1, bnY, pw * .018, ph * .1); wood(bnX + bnW * .84, bnY, pw * .018, ph * .1); wood(bnX, bnY - ph * .012, bnW, ph * .024);
+  var br = pw * .038, inks = [[P.fen, '今天写什么？', 'What do we write today?'], [P.zi, '我负责紫。', 'I do the purple.'], [P.hei, '我负责句号。', 'I do the full stops.']];
+  inks.forEach(function(q, i){ var bx = bnX + bnW * (.18 + i * .32), by = bnY - ph * .012 - br; drawBall(ctx, bx, by, br, q[0]); hot.push({x:bx - br, y:by - br, w:br * 2, h:br * 2, say:{zh:q[1], en:q[2]}}); });
+  var dkX = px + pw * .76, dkTop = py + ph * .55;
+  wood(dkX - pw * .022, dkTop, pw * .044, py + ph * .83 - dkTop);
+  var base = new Path2D(); base.moveTo(dkX - pw * .09, py + ph * .84); base.lineTo(dkX + pw * .09, py + ph * .84); base.lineTo(dkX + pw * .05, py + ph * .805); base.lineTo(dkX - pw * .05, py + ph * .805); base.closePath();
+  ctx.fillStyle = '#6a3a1e'; ctx.fill(base); ctx.strokeStyle = 'rgba(40,20,8,.85)'; ctx.lineWidth = .7; ctx.stroke(base);
+  var top = new Path2D(); top.moveTo(px + pw * .585, py + ph * .615); top.lineTo(px + pw * .94, py + ph * .53); top.lineTo(px + pw * .945, py + ph * .555); top.lineTo(px + pw * .59, py + ph * .64); top.closePath();
+  ctx.fillStyle = '#8a512b'; ctx.fill(top); ctx.stroke(top);
+  var bk = new Path2D(); bk.moveTo(px + pw * .62, py + ph * .598); bk.lineTo(px + pw * .76, py + ph * .566); bk.lineTo(px + pw * .9, py + ph * .53); bk.lineTo(px + pw * .9, py + ph * .505); bk.lineTo(px + pw * .76, py + ph * .54); bk.lineTo(px + pw * .62, py + ph * .572); bk.closePath();
+  ctx.fillStyle = '#f7f0de'; ctx.fill(bk); ctx.strokeStyle = 'rgba(52,36,24,.85)'; ctx.lineWidth = .6; ctx.stroke(bk);
+  ctx.strokeStyle = 'rgba(52,36,24,.55)'; ctx.beginPath(); ctx.moveTo(px + pw * .76, py + ph * .566); ctx.lineTo(px + pw * .76, py + ph * .54); ctx.stroke();
+  ctx.fillStyle = P.rub; ctx.fillRect(px + pw * .64, py + ph * .576, pw * .025, ph * .01);
+  ctx.fillStyle = P.bl; ctx.fillRect(px + pw * .79, py + ph * .544, pw * .025, ph * .01);
+  var cs = pw * .33 / 196, cw = 196 * cs, chh = 119 * cs, clx = px + pw * .43 - cw / 2, cly = py + ph * .865 - chh;
+  var ck = drawClawd(ctx, clx, cly, cs, dpr, {raise:true});
+  /* 笔尖点在书页上，笔杆从举起的那只钳子里穿过去 */
+  var qn = {x:px + pw * .655, y:py + ph * .582}, qd = {x:ck.claw.x - qn.x, y:ck.claw.y - qn.y};
+  drawQuill(ctx, qn.x, qn.y, ck.claw.x + qd.x * .22, ck.claw.y + qd.y * .22, chh * .11);
+  ctx.fillStyle = P.clawd; ctx.fillRect(snap(ck.claw.x - 12.5 * cs, dpr), snap(ck.claw.y - 4 * cs, dpr), snap(25 * cs, dpr), snap(8 * cs, dpr));
+  hot.push({x:clx, y:cly - 30 * cs, w:cw, h:chh + 30 * cs, say:{zh:'（没有嘴，点点头。）', en:'(No mouth. A nod.)'}});
+  var c = cellFor(pw * .0102, dpr), sw = 20 * c, sh = 12 * c;
+  var fmx = px + pw * .03, fmy = py + ph * .985 - sh;
+  drawCells(ctx, cells(FETCH, FEYES, 'normal'), FPAL, fmx, fmy, c, dpr, OUTL);
+  hot.push({x:fmx, y:fmy, w:sw, h:sh, say:{zh:'我在看着墨水。', en:'I am watching the inks.'}});
+  var smx = px + pw * .58, smy = py + ph * .985 - sh;
+  drawCells(ctx, cells(STASH, SEYES, 'normal'), SPAL, smx, smy, c, dpr, OUTL);
+  sparkle(ctx, smx + 17 * c, smy + 2.4 * c, c * 1.5);
+  hot.push({x:smx, y:smy, w:sw, h:sh, say:{zh:'没在闪。', en:'Nothing is glinting.'}});
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(46,28,14,.75)'; ctx.lineWidth = .6; ctx.strokeRect(px, py, pw, ph);
+  var leaf = clamp(W * .023, 5.5, 11.5);
+  [[fx, fy, -1, -1], [fx + fw, fy, 1, -1], [fx, fy + fh, -1, 1], [fx + fw, fy + fh, 1, 1]].forEach(function(q){
+    bezant(ctx, q[0], q[1], b * .75, 0, false);
+    ctx.save(); ctx.strokeStyle = INKV; ctx.lineWidth = .8;
+    var a0 = Math.atan2(q[3], q[2]);
+    var e = stalk(ctx, q[0] + q[2] * b * .6, q[1] + q[3] * b * .6, a0 - q[2] * q[3] * .4, q[2] * q[3], leaf * 1.2, .8, r);
+    ivyLeaf(ctx, e.x, e.y, e.a, leaf, 'gold');
+    var e2 = stalk(ctx, q[0] + q[2] * b * .6, q[1] + q[3] * b * .6, a0 + q[2] * q[3] * .45, -q[2] * q[3], leaf * 1.1, .8, r);
+    ivyLeaf(ctx, e2.x, e2.y, e2.a, leaf * .85, (q[2] > 0) === (q[3] > 0) ? 'blue' : 'pink');
+    ctx.restore();
+  });
+  var cy0 = fy + fh + Math.max(14, H * .03);
+  capF = flow([pg.cap[lang]], {fs:cf, lh:clh, lang:lang, x:fx, w:fw, y:cy0});
+  drawFlow(ctx, capF, lang, pg.seed);
+}
+
+function renderPage(i, side, lang, W, H, dpr, fs){
+  var cv = mkCanvas(W * dpr, H * dpr), ctx = cv.getContext('2d'), hot = [];
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.textBaseline = 'alphabetic';
+  if (i < 0){ drawVellum(ctx, W, H, true, 777, dpr, true); return {c:cv, hot:hot}; }
+  var pg = PAGES[i], hair = (i % 2) === 1;
+  drawVellum(ctx, W, H, hair, pg.seed, dpr, side === 'v');
+  var B = pageBox(W, H, side);
+  if (pg.k === 'frontis') renderFrontis(ctx, i, pg, W, H, side, fs, lang, dpr, hot);
+  else if (pg.k === 'title') renderTitle(ctx, i, pg, B, fs, lang, dpr, hot);
+  else if (pg.k === 'end') renderEnd(ctx, i, pg, B, fs, lang, dpr, hot);
+  else renderEntry(ctx, i, pg, B, fs, lang, dpr, hot);
+  return {c:cv, hot:hot};
+}
+/* 全书统一一个字号：取每页都排得下的最大值 */
+function fitFont(W, H, lang){
+  var B = pageBox(W, H, 'r');
+  var hi = clamp(W * (lang === 'en' ? .046 : .05), 11, lang === 'en' ? 19 : 21), lo = 9.5;
+  for (var i = 0; i < N; i++){
+    var pg = PAGES[i];
+    while (hi > lo){
+      var h;
+      if (pg.k === 'day' || pg.k === 'colo') h = layEntry(pg, B, hi, lang).height;
+      else if (pg.k === 'title') h = titleHeight(B, hi, lang);
+      else if (pg.k === 'end') h = layEnd(pg, B, hi, lang).height + B.mb * .6 + clamp(B.tw * .12, 18, 40) * 2;
+      else break;
+      if (h <= B.th) break;
+      hi -= .25;
+    }
+  }
+  return Math.max(lo, hi);
+}
+
+/* ================= 书摊在桌上：尺寸 ================= */
+var CV = D_.getElementById('book'), CTX = CV.getContext('2d');
+var TOPB = D_.getElementById('topbar'), BOTB = D_.getElementById('botbar');
+var SHADOW = D_.getElementById('shadow'), HINT = D_.getElementById('hint');
+var FOLIO = D_.getElementById('folio'), SR = D_.getElementById('sr');
+var BTN_EN = D_.getElementById('en'), BTN_P = D_.getElementById('prev'), BTN_N = D_.getElementById('next');
+var RM = W_.matchMedia ? W_.matchMedia('(prefers-reduced-motion: reduce)') : {matches:false};
+var LY = null, lang = 'zh', pos = 0, FS_ = 16;
+var cache = {}, order = [], BLANK = null;
+
+var SHORTQ = W_.matchMedia ? W_.matchMedia('(orientation: landscape) and (max-height: 540px)') : null;
+function padPx(el, prop){ try { return parseFloat(W_.getComputedStyle(el)[prop]) || 0; } catch (err){ return 0; } }
+function computeLayout(){
+  var vw = W_.innerWidth || 390, vh = W_.innerHeight || 700;
+  var dpr = Math.min(W_.devicePixelRatio || 1, 3);
+  var short = !!(SHORTQ && SHORTQ.matches), top, bot, side = 10;
+  if (short){
+    top = Math.max(6, padPx(TOPB, 'paddingTop'));
+    bot = vh - Math.max(6, padPx(BOTB, 'paddingBottom'));
+    side = Math.max(10, BTN_P.getBoundingClientRect().right, vw - BTN_N.getBoundingClientRect().left, vw - BTN_EN.getBoundingClientRect().left) + 6;
+  } else {
+    top = TOPB.getBoundingClientRect().bottom + 6; bot = BOTB.getBoundingClientRect().top - 8;
+  }
+  var ah = Math.max(200, bot - top), aw = vw - 2 * side;
+  var mode = (aw / ah > 1.08 && aw >= 560) ? 'spread' : 'single';
+  var W, H, rmin, rmax;
+  if (mode === 'spread'){
+    rmin = short ? 1.05 : 1.25; rmax = 1.52;
+    var wm = (aw - 30) / 2, hm = ah - 12;
+    W = Math.min(wm, 600); H = W * rmax;
+    if (H > hm){ H = hm; W = Math.min(wm, 600, H / rmin); }
+  } else {
+    rmin = short ? 1 : 1.26; rmax = 1.66;
+    var sl0 = clamp(vw * .03, 7, 16);
+    var wm2 = vw - 2 * Math.max(8, vw * .02) - sl0 - 8, hm2 = ah - 10;
+    W = Math.min(wm2, 680); H = W * rmax;
+    if (H > hm2){ H = hm2; W = Math.min(wm2, 680, H / rmin); }
+  }
+  W = Math.round(W * dpr) / dpr; H = Math.round(H * dpr) / dpr;
+  var L = {vw:vw, vh:vh, dpr:dpr, mode:mode, W:W, H:H};
+  L.y0 = Math.round((top + (ah - H) / 2) * dpr) / dpr;
+  if (mode === 'spread'){
+    L.spineX = Math.round(vw / 2 * dpr) / dpr;
+    L.sliver = 0;
+  } else {
+    L.sliver = clamp(vw * .03, 7, 16);
+    var total = L.sliver + W + 8;
+    L.spineX = Math.round(((vw - total) / 2 + L.sliver) * dpr) / dpr;
+  }
+  return L;
+}
+function key(i, side){ return i + '|' + side; }
+/* 画好的书页留着复用；多了就先丢最久没看的（眼前和左右邻居那几页不丢），iPhone 上画布占内存 */
+var MAXC = 8;
+function getPage(i, side){
+  var k = key(i, side), e = cache[k], j;
+  if (e){ j = order.indexOf(k); if (j >= 0) order.splice(j, 1); order.push(k); return e; }
+  e = renderPage(i, side, lang, LY.W, LY.H, LY.dpr, FS_);
+  cache[k] = e; order.push(k);
+  if (order.length > MAXC){
+    var keep = neededKeys(); keep.push(k);
+    for (j = 0; j < order.length && order.length > MAXC; j++){
+      var o = order[j];
+      if (keep.indexOf(o) < 0){ freeCanvas(cache[o].c); delete cache[o]; order.splice(j, 1); j--; }
+    }
+  }
+  return e;
+}
+function blank(){ if (!BLANK) BLANK = renderPage(-1, 'v', lang, LY.W, LY.H, LY.dpr, FS_).c; return BLANK; }
+function clearCache(){ Object.keys(cache).forEach(function(k){ freeCanvas(cache[k].c); }); cache = {}; order = []; freeCanvas(BLANK); BLANK = null; }
+function neededKeys(){
+  var ks = [];
+  if (!LY) return ks;
+  if (LY.mode === 'spread'){
+    for (var i = pos - 2; i <= pos + 3; i++) if (i >= 0 && i < N) ks.push(key(i, i % 2 ? 'r' : 'v'));
+  } else {
+    for (var j = pos - 1; j <= pos + 1; j++) if (j >= 0 && j < N) ks.push(key(j, 'r'));
+  }
+  return ks;
+}
+var prefT = 0;
+function prefetch(){
+  clearTimeout(prefT);
+  prefT = setTimeout(function step(){
+    if (drag || anim) { prefT = setTimeout(step, 120); return; }
+    var ks = neededKeys();
+    for (var i = 0; i < ks.length; i++){
+      if (!cache[ks[i]]){ var p = ks[i].split('|'); getPage(+p[0], p[1]); prefT = setTimeout(step, 30); return; }
+    }
+    if (LY.mode === 'single') blank();
+  }, 60);
+}
+
+/* ================= 翻页的几何 ================= */
+var leaf = null, anim = null, drag = null, hover = null, bands = [], hintPeek = null, shadowKey = '';
+function makeLeaf(dir, corner){
+  var x0 = LY.spineX, y0 = LY.y0, W = LY.W, H = LY.H, cy = corner === 'top' ? y0 : y0 + H;
+  var lf = {dir:dir, corner:corner, x0:x0, y0:y0, W:W, H:H, cr:{x:x0 + W, y:cy}, cT:{x:x0 - W, y:cy}};
+  if (LY.mode === 'spread'){
+    if (dir > 0){ lf.front = pos + 1; lf.back = pos + 2; lf.bl = pos; lf.br = pos + 3; }
+    else { lf.front = pos - 1; lf.back = pos; lf.bl = pos - 2; lf.br = pos + 1; }
+  } else {
+    if (dir > 0){ lf.front = pos; lf.back = -1; lf.br = pos + 1; }
+    else { lf.front = pos - 1; lf.back = -1; lf.br = pos; }
+    lf.bl = null;
+  }
+  lf.c = dir > 0 ? {x:lf.cr.x, y:lf.cr.y} : {x:lf.cT.x, y:lf.cT.y};
+  return lf;
+}
+function canTurn(dir){
+  if (LY.mode === 'spread') return dir > 0 ? pos + 2 <= N - 1 : pos - 1 >= 0;
+  return dir > 0 ? pos + 1 <= N - 1 : pos - 1 >= 0;
+}
+function constrain(lf, c){
+  var x0 = lf.x0, y0 = lf.y0, W = lf.W, H = lf.H;
+  var near = lf.corner === 'top' ? {x:x0, y:y0} : {x:x0, y:y0 + H}, far = lf.corner === 'top' ? {x:x0, y:y0 + H} : {x:x0, y:y0};
+  var diag = Math.hypot(W, H), band = H * .4;
+  if (!isFinite(c.x) || !isFinite(c.y)){ c.x = lf.cr.x; c.y = lf.cr.y; }
+  for (var it = 0; it < 3; it++){
+    /* 书角只能往纸里走，最多抬起四成页高，免得整页飞出书外 */
+    if (lf.corner === 'top') c.y = clamp(c.y, y0, y0 + band); else c.y = clamp(c.y, y0 + H - band, y0 + H);
+    var dx = c.x - near.x, dy = c.y - near.y, d = Math.hypot(dx, dy);
+    if (d > W){ c.x = near.x + dx / d * W; c.y = near.y + dy / d * W; }
+    dx = c.x - far.x; dy = c.y - far.y; d = Math.hypot(dx, dy);
+    if (d > diag){ c.x = far.x + dx / d * diag; c.y = far.y + dy / d * diag; }
+  }
+  return c;
+}
+function clipHalf(poly, m, n, sgn){
+  var out = [];
+  for (var i = 0; i < poly.length; i++){
+    var A = poly[i], Bq = poly[(i + 1) % poly.length];
+    var da = sgn * ((A.x - m.x) * n.x + (A.y - m.y) * n.y), db = sgn * ((Bq.x - m.x) * n.x + (Bq.y - m.y) * n.y);
+    if (da >= 0) out.push(A);
+    if ((da >= 0) !== (db >= 0)){ var t = da / (da - db); out.push({x:A.x + (Bq.x - A.x) * t, y:A.y + (Bq.y - A.y) * t}); }
+  }
+  return out;
+}
+function reflectPt(p, m, n){ var k = 2 * ((p.x - m.x) * n.x + (p.y - m.y) * n.y); return {x:p.x - k * n.x, y:p.y - k * n.y}; }
+function foldGeom(lf){
+  var dx = lf.c.x - lf.cr.x, dy = lf.c.y - lf.cr.y, d = Math.hypot(dx, dy);
+  if (!(d > .4)) return null;
+  var n = {x:dx / d, y:dy / d}, m = {x:(lf.c.x + lf.cr.x) / 2, y:(lf.c.y + lf.cr.y) / 2};
+  var x0 = lf.x0, y0 = lf.y0, W = lf.W, H = lf.H;
+  var rect = [{x:x0, y:y0}, {x:x0 + W, y:y0}, {x:x0 + W, y:y0 + H}, {x:x0, y:y0 + H}];
+  var front = clipHalf(rect, m, n, 1), flap = clipHalf(rect, m, n, -1);
+  var flapR = flap.map(function(p){ return reflectPt(p, m, n); });
+  var ext = 0; flapR.forEach(function(p){ ext = Math.max(ext, (p.x - m.x) * n.x + (p.y - m.y) * n.y); });
+  return {m:m, n:n, d:d, front:front, flap:flap, flapR:flapR, ext:Math.max(ext, 1)};
+}
+function reflM(m, n){
+  var a = 1 - 2 * n.x * n.x, b = -2 * n.x * n.y, d = 1 - 2 * n.y * n.y, k = 2 * (m.x * n.x + m.y * n.y);
+  return {a:a, b:b, c:b, d:d, e:k * n.x, f:k * n.y};
+}
+function compose(A, B){
+  return {a:A.a * B.a + A.c * B.b, b:A.b * B.a + A.d * B.b, c:A.a * B.c + A.c * B.d, d:A.b * B.c + A.d * B.d,
+          e:A.a * B.e + A.c * B.f + A.e, f:A.b * B.e + A.d * B.f + A.f};
+}
+function setM(ctx, M, dpr){ ctx.setTransform(dpr * M.a, dpr * M.b, dpr * M.c, dpr * M.d, dpr * M.e, dpr * M.f); }
+
+/* ================= 画 ================= */
+function drawBookBody(ctx){
+  var W = LY.W, H = LY.H, y0 = LY.y0, sx = LY.spineX, pad = 6;
+  var x0, x1, readL, readR;
+  if (LY.mode === 'spread'){ x0 = sx - W; x1 = sx + W; readL = 1 + pos * .55; readR = 1 + (N - 2 - pos) * .55; }
+  else { x0 = sx - LY.sliver; x1 = sx + W; readL = 0; readR = 1.5 + (N - 1 - pos) * .7; }
+  var cl = x0 - pad - readL, ct = y0 - pad, cw = (x1 + pad + readR) - cl, ch = H + pad * 2 + Math.max(readL, readR) * .6;
+  var sk = cl.toFixed(1) + ',' + ct.toFixed(1) + ',' + cw.toFixed(1) + ',' + ch.toFixed(1);
+  if (sk !== shadowKey){
+    shadowKey = sk;
+    SHADOW.style.left = cl + 'px'; SHADOW.style.top = ct + 'px'; SHADOW.style.width = cw + 'px'; SHADOW.style.height = ch + 'px';
+  }
+  var lg = ctx.createLinearGradient(0, ct, 0, ct + ch); lg.addColorStop(0, '#6a2228'); lg.addColorStop(1, P.leatherD);
+  ctx.fillStyle = lg; roundRect(ctx, cl, ct, cw, ch, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(232,196,110,.55)'; ctx.lineWidth = .8; roundRect(ctx, cl + 2.5, ct + 2.5, cw - 5, ch - 5, 3); ctx.stroke();
+  function stack(x, y, w, h, t, side){
+    if (t <= .2) return;
+    ctx.fillStyle = '#d8c39a';
+    if (side > 0) ctx.fillRect(x + w, y + 1, t, h + t * .6 - 1); else ctx.fillRect(x - t, y + 1, t, h + t * .6 - 1);
+    ctx.fillRect(x, y + h, w, t * .6);
+    ctx.strokeStyle = 'rgba(120,90,50,.45)'; ctx.lineWidth = .4;
+    for (var k = 1; k < t; k += 1.3){ ctx.beginPath(); if (side > 0){ ctx.moveTo(x + w + k, y + 2); ctx.lineTo(x + w + k, y + h + k * .6); } else { ctx.moveTo(x - k, y + 2); ctx.lineTo(x - k, y + h + k * .6); } ctx.stroke(); }
+  }
+  if (LY.mode === 'spread'){ stack(sx - W, y0, W, H, readL, -1); stack(sx, y0, W, H, readR, 1); }
+  else stack(sx, y0, W, H, readR, 1);
+  var rx = sx + (LY.mode === 'spread' ? 0 : -LY.sliver * .3), ry = y0 + H;
+  ctx.fillStyle = '#8f1d24'; ctx.beginPath(); ctx.moveTo(rx - 3.5, ry - 4); ctx.lineTo(rx + 3.5, ry - 4); ctx.lineTo(rx + 5, ry + 30); ctx.lineTo(rx + 1, ry + 25); ctx.lineTo(rx - 2.5, ry + 31); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,200,200,.22)'; ctx.fillRect(rx - 1.8, ry - 4, 1.2, 30);
+  if (LY.mode === 'single'){
+    var s0 = sx - LY.sliver, gg = ctx.createLinearGradient(s0, 0, sx, 0);
+    gg.addColorStop(0, '#d9c49c'); gg.addColorStop(.55, '#c6ab7c'); gg.addColorStop(1, '#6e5232');
+    ctx.fillStyle = gg; ctx.fillRect(s0, y0, LY.sliver, H);
+    ctx.strokeStyle = 'rgba(90,64,34,.35)'; ctx.lineWidth = .5;
+    for (var k = 1; k < 4 + pos * .4 && k < LY.sliver - 1; k += 1.4){ ctx.beginPath(); ctx.moveTo(s0 + k, y0 + 1); ctx.lineTo(s0 + k, y0 + H - 1); ctx.stroke(); }
+  }
+}
+function blit(ctx, i, side, x){ if (i == null || i < 0 || i >= N) return; ctx.drawImage(getPage(i, side).c, x, LY.y0, LY.W, LY.H); }
+function drawGutter(ctx){
+  if (LY.mode !== 'spread') return;
+  var g = ctx.createLinearGradient(LY.spineX - 10, 0, LY.spineX + 10, 0);
+  g.addColorStop(0, 'rgba(40,24,10,0)'); g.addColorStop(.5, 'rgba(40,24,10,.28)'); g.addColorStop(1, 'rgba(40,24,10,0)');
+  ctx.fillStyle = g; ctx.fillRect(LY.spineX - 10, LY.y0, 20, LY.H);
+}
+function drawLeaf(ctx, lf){
+  var dpr = LY.dpr, x0 = lf.x0, y0 = lf.y0, W = lf.W, H = lf.H;
+  var front = getPage(lf.front, 'r').c;
+  var back = lf.back >= 0 ? getPage(lf.back, 'v').c : null;
+  var g = foldGeom(lf);
+  if (!g){ ctx.drawImage(front, x0, y0, W, H); return; }
+  var m = g.m, n = g.n, prog = clamp(g.d / (2 * W), 0, 1), lift = Math.sin(prog * PI);
+  if (g.flap.length > 2){
+    ctx.save(); clipPoly(ctx, g.flap);
+    var sw = Math.min(W * .32, g.d * .45 + 8);
+    var gr = ctx.createLinearGradient(m.x, m.y, m.x - n.x * sw, m.y - n.y * sw);
+    gr.addColorStop(0, 'rgba(32,16,6,' + (.46 * lift + .06).toFixed(3) + ')'); gr.addColorStop(.3, 'rgba(32,16,6,' + (.16 * lift).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(32,16,6,0)');
+    ctx.fillStyle = gr; fillPoly(ctx, g.flap); ctx.restore();
+  }
+  if (g.front.length > 2){
+    ctx.save(); clipPoly(ctx, g.front); ctx.drawImage(front, x0, y0, W, H);
+    var sw2 = Math.min(W * .22, g.d * .22 + 6);
+    var gr2 = ctx.createLinearGradient(m.x, m.y, m.x + n.x * sw2, m.y + n.y * sw2);
+    gr2.addColorStop(0, 'rgba(46,24,8,' + (.24 * lift).toFixed(3) + ')'); gr2.addColorStop(1, 'rgba(46,24,8,0)');
+    ctx.fillStyle = gr2; fillPoly(ctx, g.front); ctx.restore();
+  }
+  if (g.flapR.length > 2){
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,' + (.16 + .32 * lift).toFixed(3) + ')';
+    ctx.shadowBlur = (3 + 12 * lift) * dpr; ctx.shadowOffsetX = n.x * 3 * lift * dpr; ctx.shadowOffsetY = (1 + 3 * lift) * dpr;
+    ctx.fillStyle = P.velH; fillPoly(ctx, g.flapR); ctx.restore();
+    ctx.save(); clipPoly(ctx, g.flapR);
+    var R = reflM(m, n);
+    setM(ctx, compose(R, {a:-1, b:0, c:0, d:1, e:x0 + W, f:y0}), dpr);
+    ctx.drawImage(back || blank(), 0, 0, W, H);
+    setM(ctx, compose(R, {a:1, b:0, c:0, d:1, e:x0, f:y0}), dpr);
+    ctx.globalAlpha = back ? .07 : .2; ctx.drawImage(front, 0, 0, W, H); ctx.globalAlpha = 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var ext = g.ext, gr3 = ctx.createLinearGradient(m.x, m.y, m.x + n.x * ext, m.y + n.y * ext);
+    gr3.addColorStop(0, 'rgba(36,18,6,' + (.32 * lift + .05).toFixed(3) + ')');
+    gr3.addColorStop(.06, 'rgba(255,250,236,' + (.26 * lift).toFixed(3) + ')');
+    gr3.addColorStop(.28, 'rgba(255,250,236,0)');
+    gr3.addColorStop(.78, 'rgba(70,40,12,.03)');
+    gr3.addColorStop(1, 'rgba(70,40,12,' + (.12 * lift + .03).toFixed(3) + ')');
+    ctx.fillStyle = gr3; fillPoly(ctx, g.flapR);
+    ctx.restore();
+    ctx.save(); ctx.strokeStyle = 'rgba(96,66,30,.28)'; ctx.lineWidth = .6; ctx.beginPath();
+    g.flapR.forEach(function(p, i){ if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); }); ctx.closePath(); ctx.stroke(); ctx.restore();
+  }
+}
+function render(t){
+  var ctx = CTX, dpr = LY.dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, CV.width, CV.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawBookBody(ctx);
+  var lf = leaf, sx = LY.spineX, W = LY.W;
+  if (LY.mode === 'spread'){
+    if (lf){ blit(ctx, lf.bl, 'v', sx - W); blit(ctx, lf.br, 'r', sx); drawGutter(ctx); drawLeaf(ctx, lf); }
+    else { blit(ctx, pos, 'v', sx - W); blit(ctx, pos + 1, 'r', sx); drawGutter(ctx); }
+  } else {
+    if (lf){ blit(ctx, lf.br, 'r', sx); drawLeaf(ctx, lf); }
+    else blit(ctx, pos, 'r', sx);
+  }
+  drawBands(ctx, t);
+}
+
+/* ================= 说话的小卷轴 ================= */
+function showBand(px, py, text, gold){ bands = [{x:px, y:py, text:text, t0:nowMs(), gold:gold}]; kick(); }
+function drawBands(ctx, t){
+  if (!bands.length) return;
+  var b = bands[0], age = t - b.t0;
+  if (age > 2700){ bands = []; return; }
+  var k = easeOut(clamp(age / 260, 0, 1)), alpha = age > 2250 ? 1 - (age - 2250) / 450 : 1;
+  var fsz = clamp(LY.W * .042, 13, 17), font = (lang === 'en' ? 'italic 600 ' : '600 ') + fsz + 'px ' + (lang === 'en' ? FL : FK);
+  ctx.save(); ctx.font = font;
+  var tw = ctx.measureText(b.text).width, w = tw + fsz * 1.8, h = fsz * 1.9;
+  var x = clamp(b.x - w / 2, 8, LY.vw - w - 8), y = clamp(b.y - h - 6, 6, LY.vh - h - 6);
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  if (b.gold){ ctx.save(); ctx.globalCompositeOperation = 'lighter'; var gg = ctx.createRadialGradient(b.x, b.y + h * .8, 1, b.x, b.y + h * .8, h * 2.2); gg.addColorStop(0, 'rgba(255,214,120,' + (.5 * (1 - k * .4)) + ')'); gg.addColorStop(1, 'rgba(255,214,120,0)'); ctx.fillStyle = gg; ctx.fillRect(b.x - h * 2.2, b.y + h * .8 - h * 2.2, h * 4.4, h * 4.4); ctx.restore(); }
+  var cxm = x + w / 2, ww = w * (.18 + .82 * k);
+  ctx.translate(cxm, y + h / 2);
+  var x0 = -ww / 2, x1 = ww / 2, hh = h / 2;
+  var rib = new Path2D();
+  rib.moveTo(x0, -hh * .8); rib.quadraticCurveTo(0, -hh * 1.12, x1, -hh * .8); rib.lineTo(x1, hh * .8); rib.quadraticCurveTo(0, hh * .48, x0, hh * .8); rib.closePath();
+  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 8 * LY.dpr; ctx.shadowOffsetY = 2 * LY.dpr;
+  var rg = ctx.createLinearGradient(0, -hh, 0, hh); rg.addColorStop(0, '#fffaf0'); rg.addColorStop(1, '#efe1c2');
+  ctx.fillStyle = rg; ctx.fill(rib); ctx.shadowColor = 'rgba(0,0,0,0)';
+  ctx.strokeStyle = 'rgba(52,36,24,.85)'; ctx.lineWidth = 1; ctx.stroke(rib);
+  [[x0, -1], [x1, 1]].forEach(function(q){
+    ctx.beginPath(); ctx.ellipse(q[0], 0, hh * .32, hh * .86, 0, 0, TAU); ctx.fillStyle = '#e4d1a8'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(q[0] + q[1] * hh * .06, 0, hh * .12, hh * .46, 0, 0, TAU); ctx.fillStyle = 'rgba(120,90,50,.6)'; ctx.fill();
+  });
+  ctx.save(); ctx.beginPath(); ctx.rect(x0 + hh * .3, -hh, ww - hh * .6, h); ctx.clip();
+  ctx.fillStyle = P.ink; ctx.fillText(b.text, -tw / 2, fsz * .36);
+  ctx.restore();
+  ctx.restore();
+}
+
+/* ================= 动画 ================= */
+var raf = 0;
+function kick(){ if (!raf) raf = (W_.requestAnimationFrame || function(f){ return setTimeout(function(){ f(nowMs()); }, 16); })(frame); }
+function frame(t){
+  raf = 0; t = nowMs();
+  var more = false;
+  if (anim){
+    var a = anim, u = clamp((t - a.t0) / a.dur, 0, 1), e = a.ease(u);
+    var c = {x:lerp(a.c0.x, a.c1.x, e) + a.lift.x * Math.sin(PI * e), y:lerp(a.c0.y, a.c1.y, e) + a.lift.y * Math.sin(PI * e)};
+    a.leaf.c = constrain(a.leaf, c);
+    if (u >= 1){ a.leaf.c = {x:a.c1.x, y:a.c1.y}; anim = null; if (a.done) a.done(); }
+    else more = true;
+  }
+  if (hover && !drag && !anim){
+    var hc = hover.leaf.c, tg = hover.target;
+    hc.x += (tg.x - hc.x) * .22; hc.y += (tg.y - hc.y) * .22;
+    constrain(hover.leaf, hc);
+    if (Math.hypot(tg.x - hc.x, tg.y - hc.y) < .3){ hc.x = tg.x; hc.y = tg.y; if (hover.leaving){ hover = null; leaf = null; } }
+    else more = true;
+  }
+  if (bands.length) more = true;
+  render(t);
+  if (more) kick();
+}
+function startAnim(lf, c0, c1, dur, ease, lift, done){
+  leaf = lf; lf.c = {x:c0.x, y:c0.y};
+  anim = {leaf:lf, c0:{x:c0.x, y:c0.y}, c1:{x:c1.x, y:c1.y}, t0:nowMs(), dur:dur, ease:ease, lift:lift, done:done};
+  kick();
+}
+function finishAnim(){
+  if (!anim) return;
+  var a = anim; a.leaf.c = {x:a.c1.x, y:a.c1.y}; anim = null; if (a.done) a.done();
+}
+function commit(dir){
+  pos += dir * (LY.mode === 'spread' ? 2 : 1);
+  pos = clamp(pos, 0, N - 1);
+  leaf = null; hover = null;
+  if (hintPeek){ clearTimeout(hintPeek); hintPeek = null; }
+  if (HINT.className.indexOf('on') >= 0) HINT.className = '';
+  turnedOnce = true;
+  updateUI(); prefetch(); kick();
+}
+function autoTurn(dir){
+  finishAnim();
+  if (drag || !canTurn(dir)) return;
+  bands = [];
+  if (RM.matches){ hover = null; leaf = null; commit(dir); return; }
+  /* 鼠标停在书角时那一页已经掀起一点，就从掀起的样子接着翻 */
+  var lf = (hover && hover.leaf.dir === dir) ? hover.leaf : makeLeaf(dir, 'bottom');
+  hover = null;
+  var c0 = (lf === leaf) ? {x:lf.c.x, y:lf.c.y} : (dir > 0 ? lf.cr : lf.cT), c1 = dir > 0 ? lf.cT : lf.cr;
+  var up = lf.corner === 'top' ? 1 : -1;
+  startAnim(lf, c0, c1, 860, easeIO, {x:0, y:up * lf.H * .2}, function(){ commit(dir); });
+}
+function peekHint(){
+  if (RM.matches || turnedOnce || drag || anim || leaf) return;
+  if (!canTurn(1)) return;
+  var lf = makeLeaf(1, 'bottom'), pk = {x:lf.cr.x - lf.W * .2, y:lf.cr.y - lf.H * .085};
+  startAnim(lf, lf.cr, pk, 620, easeOut, {x:0, y:0}, function(){
+    startAnim(lf, pk, lf.cr, 520, easeIO, {x:0, y:0}, function(){ if (leaf === lf) leaf = null; kick(); });
+  });
+}
+var turnedOnce = false;
+
+/* ================= 手指和鼠标 ================= */
+function pageAt(x, y){
+  if (y < LY.y0 || y > LY.y0 + LY.H) return null;
+  var sx = LY.spineX, W = LY.W;
+  if (LY.mode === 'spread'){
+    if (x >= sx - W && x < sx) return {i:pos, side:'v', x0:sx - W};
+    if (x >= sx && x <= sx + W) return {i:pos + 1, side:'r', x0:sx};
+    return null;
+  }
+  if (x >= sx && x <= sx + W) return {i:pos, side:'r', x0:sx};
+  return null;
+}
+function hitDoodle(x, y){
+  var pg = pageAt(x, y); if (!pg) return null;
+  var e = cache[key(pg.i, pg.side)]; if (!e) return null;
+  var lx = x - pg.x0, ly = y - LY.y0, pad = 4;
+  for (var k = e.hot.length - 1; k >= 0; k--){
+    var h = e.hot[k];
+    if (lx >= h.x - pad && lx <= h.x + h.w + pad && ly >= h.y - pad && ly <= h.y + h.h + pad) return {h:h, x0:pg.x0};
+  }
+  return null;
+}
+function evPt(e){ var r = CV.getBoundingClientRect(); return {x:e.clientX - r.left, y:e.clientY - r.top}; }
+function cornerFor(y){
+  var rel = (y - LY.y0) / LY.H;
+  if (rel < .3) return {corner:'top', mid:false};
+  return {corner:'bottom', mid:rel < .6};
+}
+function beginLeafDrag(dir, p){
+  var cf = cornerFor(drag.y0);
+  var lf = (hover && hover.leaf.dir === dir) ? hover.leaf : makeLeaf(dir, cf.corner);
+  if (!(hover && hover.leaf === lf)) lf.c = dir > 0 ? {x:lf.cr.x, y:lf.cr.y} : {x:lf.cT.x, y:lf.cT.y};
+  hover = null;
+  lf.mid = cf.mid && !(lf === leaf);
+  lf.grab = {x:p.x, y:p.y}; lf.c0 = {x:lf.c.x, y:lf.c.y};
+  leaf = lf; drag.leaf = lf; bands = [];
+  CV.className = 'grabbing';
+}
+function mapDrag(lf, p){
+  var kx = LY.mode === 'single' ? 2 : 1, ky = LY.mode === 'single' ? 1.2 : 1;
+  var c = {x:lf.c0.x + (p.x - lf.grab.x) * kx, y:lf.c0.y + (p.y - lf.grab.y) * ky};
+  if (lf.mid) c.y = lf.c0.y + (p.y - lf.grab.y) * .35;
+  return constrain(lf, c);
+}
+function onDown(e){
+  if (drag || (e.button != null && e.button > 0)) return;
+  if (e.isPrimary === false) return;
+  finishAnim();
+  if (hintPeek){ clearTimeout(hintPeek); hintPeek = null; }
+  var p = evPt(e);
+  drag = {id:e.pointerId, x0:p.x, y0:p.y, t0:nowMs(), pts:[{x:p.x, t:nowMs()}], leaf:null, type:e.pointerType};
+  if (CV.setPointerCapture){ try { CV.setPointerCapture(e.pointerId); } catch (err){} }
+  if (leaf && !hover) leaf = null;
+  if (e.cancelable) e.preventDefault();
+}
+function onMove(e){
+  var p = evPt(e);
+  if (!drag){ if (e.pointerType === 'mouse') hoverAt(p); return; }
+  if (e.pointerId !== drag.id) return;
+  var t = nowMs(); drag.pts.push({x:p.x, t:t}); while (drag.pts.length > 2 && t - drag.pts[0].t > 110) drag.pts.shift();
+  if (!drag.leaf && !drag.none){
+    var dx = p.x - drag.x0, dy = p.y - drag.y0;
+    if (Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy) * .6){
+      var dir = dx < 0 ? 1 : -1;
+      if (LY.mode === 'spread'){
+        var side = drag.x0 >= LY.spineX ? 1 : -1;
+        if (side > 0 && dir < 0) dir = 0;
+        if (side < 0 && dir > 0) dir = 0;
+      }
+      if (dir && canTurn(dir)) beginLeafDrag(dir, p); else drag.none = true;
+    } else if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx) * 1.4) drag.none = true;
+  }
+  if (drag.leaf){ drag.leaf.c = mapDrag(drag.leaf, p); kick(); }
+  if (e.cancelable) e.preventDefault();
+}
+function onUp(e, cancelled){
+  if (!drag || e.pointerId !== drag.id) return;
+  var d = drag, p = evPt(e); drag = null;
+  CV.className = '';
+  if (d.leaf){
+    var lf = d.leaf, W = lf.W;
+    var pts = d.pts, vx = 0;
+    if (pts.length > 1){ var a = pts[0], b = pts[pts.length - 1]; if (b.t - a.t > 8) vx = (b.x - a.x) / (b.t - a.t); }
+    var prog = lf.dir > 0 ? (lf.cr.x - lf.c.x) / (2 * W) : (lf.c.x - lf.cT.x) / (2 * W);
+    var flick = -vx * lf.dir, done = prog > .5;
+    if (flick > .35 && prog > .04) done = true;
+    if (flick < -.35) done = false;
+    if (cancelled) done = false;
+    var target = done ? (lf.dir > 0 ? lf.cT : lf.cr) : (lf.dir > 0 ? lf.cr : lf.cT);
+    var dist = Math.hypot(target.x - lf.c.x, target.y - lf.c.y);
+    var dur = RM.matches ? 140 : clamp(150 + 420 * dist / (2 * W), 160, 560);
+    var liftY = (lf.corner === 'top' ? 1 : -1) * Math.min(lf.H * .06, dist * .08);
+    startAnim(lf, lf.c, target, dur, easeOut, {x:0, y:liftY}, function(){ if (done) commit(lf.dir); else { leaf = null; kick(); } });
+    return;
+  }
+  if (cancelled || d.none) return;
+  var moved = Math.hypot(p.x - d.x0, p.y - d.y0), dt = nowMs() - d.t0;
+  if (moved < 10 && dt < 650) onTap(p);
+}
+function onTap(p){
+  var hd = hitDoodle(p.x, p.y);
+  if (hd){
+    var h = hd.h, say = h.say[lang] || h.say.zh;
+    showBand(hd.x0 + h.x + h.w / 2, LY.y0 + h.y, say, h.gold);
+    return;
+  }
+  var sx = LY.spineX, W = LY.W;
+  if (LY.mode === 'spread'){
+    if (p.x > sx + W * .55) autoTurn(1); else if (p.x < sx - W * .55) autoTurn(-1);
+  } else {
+    if (p.x > sx + W * .6) autoTurn(1); else if (p.x < sx + W * .4) autoTurn(-1);
+  }
+}
+function hoverAt(p){
+  if (anim || drag) return;
+  var dir = 0, corner = 'bottom', W = LY.W, H = LY.H, sx = LY.spineX, y0 = LY.y0, R = Math.min(90, W * .24);
+  var rb = {x:sx + W, y:y0 + H}, rt = {x:sx + W, y:y0};
+  if (Math.hypot(p.x - rb.x, p.y - rb.y) < R && canTurn(1)){ dir = 1; corner = 'bottom'; }
+  else if (Math.hypot(p.x - rt.x, p.y - rt.y) < R && canTurn(1)){ dir = 1; corner = 'top'; }
+  else if (LY.mode === 'spread' && canTurn(-1)){
+    var lb = {x:sx - W, y:y0 + H}, lt = {x:sx - W, y:y0};
+    if (Math.hypot(p.x - lb.x, p.y - lb.y) < R){ dir = -1; corner = 'bottom'; }
+    else if (Math.hypot(p.x - lt.x, p.y - lt.y) < R){ dir = -1; corner = 'top'; }
+  }
+  CV.className = dir ? 'grab' : (hitDoodle(p.x, p.y) ? 'grab' : '');
+  if (dir){
+    if (!hover || hover.leaf.dir !== dir || hover.leaf.corner !== corner){
+      var lf = makeLeaf(dir, corner); hover = {leaf:lf, target:{x:lf.c.x, y:lf.c.y}}; leaf = lf;
+    }
+    hover.leaving = false;
+    var base = dir > 0 ? hover.leaf.cr : hover.leaf.cT;
+    var dx = p.x - base.x, dy = p.y - base.y, k = .55;
+    hover.target = constrain(hover.leaf, {x:base.x + dx * k - dir * 14, y:base.y + dy * k + (corner === 'top' ? 10 : -10)});
+    kick();
+  } else if (hover && !hover.leaving){
+    var b2 = hover.leaf.dir > 0 ? hover.leaf.cr : hover.leaf.cT;
+    hover.target = {x:b2.x, y:b2.y}; hover.leaving = true; kick();
+  }
+}
+
+/* ================= 界面文字 ================= */
+function plain(s){ return s.replace(/\{[rbsi]:([^}]*)\}/g, '$1').replace(/\{o\}/g, '。').replace(/ ?\{p\}/g, ''); }
+function pageText(i){
+  var pg = PAGES[i], T = TITLE[lang];
+  if (pg.k === 'frontis') return plain(pg.cap[lang]);
+  if (pg.k === 'title') return (lang === 'en' ? T.entitle : T.title) + '。' + T.sub + '。' + T.head + '：' + T.rules.join(' ') + ' ' + T.note;
+  var out = [];
+  if (pg.head) out.push(pg.head[lang].join(' '));
+  if (pg.latin) out.push(pg.latin);
+  out = out.concat(pg[lang].map(plain));
+  if (pg.sign) out.push(pg.sign[lang]);
+  return out.join(' ');
+}
+function updateUI(){
+  var a, b, label;
+  if (LY.mode === 'spread'){
+    a = pos; b = pos + 1;
+    label = PAGES[a].name[lang] + ' · ' + PAGES[b].name[lang];
+    FOLIO.innerHTML = esc(label) + '<i>fol. ' + roman(a + 1) + '–' + roman(b + 1) + ' · ' + (a + 1) + '–' + (b + 1) + ' / ' + N + '</i>';
+    SR.textContent = pageText(a) + ' ' + pageText(b);
+  } else {
+    label = PAGES[pos].name[lang];
+    FOLIO.innerHTML = esc(label) + '<i>fol. ' + roman(pos + 1) + ' · ' + (pos + 1) + ' / ' + N + '</i>';
+    SR.textContent = pageText(pos);
+  }
+  BTN_P.disabled = !canTurn(-1); BTN_N.disabled = !canTurn(1);
+  CV.setAttribute('aria-label', (lang === 'en' ? 'An open illuminated manuscript: ' : '一本摊开的泥金手抄本：') + label);
+}
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'; }); }
+
+/* ================= 开始 ================= */
+function relayout(){
+  var L = computeLayout();
+  /* 横过来变成对开页时，停在含当前这页的那一开 */
+  if (L.mode === 'spread') pos = pos - (pos % 2);
+  var same = LY && LY.W === L.W && LY.H === L.H && LY.dpr === L.dpr && LY.mode === L.mode;
+  LY = L;
+  CV.width = Math.round(L.vw * L.dpr); CV.height = Math.round(L.vh * L.dpr);
+  CV.style.width = L.vw + 'px'; CV.style.height = L.vh + 'px';
+  if (!same){ FS_ = fitFont(L.W, L.H, lang); clearCache(); }
+  leaf = null; anim = null; hover = null; drag = null;
+  var hb = LY.y0 + LY.H + 16, bt = BOTB.getBoundingClientRect().top;
+  HINT.style.top = Math.min(hb, bt - 38) + 'px';
+  updateUI(); render(nowMs()); prefetch();
+}
+var rT = 0;
+W_.addEventListener('resize', function(){ clearTimeout(rT); rT = setTimeout(relayout, 140); });
+W_.addEventListener('orientationchange', function(){ clearTimeout(rT); rT = setTimeout(relayout, 260); });
+CV.addEventListener('pointerdown', onDown);
+CV.addEventListener('pointermove', onMove);
+CV.addEventListener('pointerup', function(e){ onUp(e, false); });
+CV.addEventListener('pointercancel', function(e){ onUp(e, true); });
+CV.addEventListener('pointerleave', function(e){ if (!drag && e.pointerType === 'mouse' && hover && !hover.leaving){ var b = hover.leaf.dir > 0 ? hover.leaf.cr : hover.leaf.cT; hover.target = {x:b.x, y:b.y}; hover.leaving = true; kick(); } });
+CV.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
+CV.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+BTN_P.addEventListener('click', function(){ autoTurn(-1); });
+BTN_N.addEventListener('click', function(){ autoTurn(1); });
+BTN_EN.addEventListener('click', function(){
+  lang = lang === 'zh' ? 'en' : 'zh';
+  BTN_EN.setAttribute('aria-pressed', lang === 'en' ? 'true' : 'false');
+  D_.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  bands = []; FS_ = fitFont(LY.W, LY.H, lang); clearCache(); updateUI(); render(nowMs()); prefetch();
+});
+W_.addEventListener('keydown', function(e){
+  var k = e.key;
+  if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && e.target === CV)){ autoTurn(1); e.preventDefault(); }
+  else if (k === 'ArrowLeft' || k === 'PageUp'){ autoTurn(-1); e.preventDefault(); }
+});
+relayout();
+if (!RM.matches){
+  setTimeout(function(){ if (!turnedOnce) HINT.className = 'on'; }, 900);
+  setTimeout(function(){ if (HINT.className === 'on') HINT.className = ''; }, 7000);
+  var peeks = 0;
+  (function loopPeek(){ hintPeek = setTimeout(function(){ if (turnedOnce || peeks >= 3) return; peekHint(); peeks++; loopPeek(); }, peeks ? 5200 : 1500); })();
+} else {
+  setTimeout(function(){ HINT.className = 'on'; }, 300);
+  setTimeout(function(){ HINT.className = ''; }, 6000);
+}
+W_.__MS = {get LY(){ return LY; },
+  fitReport:function(){ var B = pageBox(LY.W, LY.H, 'r'); return PAGES.map(function(pg){ var h = (pg.k === 'day' || pg.k === 'colo') ? layEntry(pg, B, FS_, lang).height : pg.k === 'title' ? titleHeight(B, FS_, lang) : pg.k === 'end' ? layEnd(pg, B, FS_, lang).height : 0; return {h:h, th:B.th}; }); }, get pos(){ return pos; }, set pos(v){ pos = v; updateUI(); render(nowMs()); }, PAGES:PAGES, render:render, makeLeaf:makeLeaf, foldGeom:foldGeom,
+  constrain:constrain, setLeaf:function(l){ leaf = l; }, relayout:relayout, getPage:getPage, fitFont:fitFont, onTap:onTap,
+  setLang:function(l){ lang = l; FS_ = fitFont(LY.W, LY.H, lang); clearCache(); updateUI(); }, get FS(){ return FS_; }, frame:frame, mapDrag:mapDrag, autoTurn:autoTurn};
+})();
+</script>
+</body>
+</html>
