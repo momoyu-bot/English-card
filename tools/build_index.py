@@ -13,11 +13,14 @@
 不需要任何人记得手动执行。
 
 顺带还写两页：总机的线路表（write_phone_lines），
-和小萌物片单（write_film_list，先后从 git 历史里认）。
+和小萌物片单（write_film_list，先后从 git 历史里认）；
+片单那一页的背面是小萌物风格系列的系列单（write_series_list，同一套认日子）。
 """
 
 import os, re, sys, html, json, subprocess
 from collections import Counter
+from functools import lru_cache
+from html.parser import HTMLParser
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, unquote
 
@@ -721,8 +724,10 @@ def film_marks(rel, ver):
     return [w for w in marks if w.lower() not in skip and w.lower() not in low]
 
 
+@lru_cache(maxsize=None)        # 片单、系列单都要它：一趟只读一遍历史，两张单子拿同一份
 def film_history():
     """现存的每个文件，它那一部最早哪一刻进的店（Unix 秒，提交时间）。读不到完整历史返回 None。
+    返回的那份两张单子共用，只读不改。
 
     一次 git log 从最早读到最新，每一支文件记一个「哪天进的店」：
       · 改名、挪抽屉：git 在同一个提交里配成改名的（-M90%，内容至少九成一样），沿用原来那天。
@@ -820,13 +825,26 @@ def film_history():
 FILM_ROW = re.compile(r'<li\b[^>]*\bdata-t="(\d+)"[^>]*>\s*<a\b[^>]*\bhref="(?:\.\./)*([^"]+)"')
 
 
-def film_ledger(src):
-    """片单里已经写着的日子（文件名 → Unix 秒）。读不到完整历史的时候拿它垫底，日子不乱跳。"""
-    i = src.find(FILM_BEGIN)
-    j = src.find(FILM_END, i + 1) if i >= 0 else -1
+def film_ledger(src, begin=FILM_BEGIN, end=FILM_END):
+    """片单里已经写着的日子（文件名 → Unix 秒）。读不到完整历史的时候拿它垫底，日子不乱跳。
+    系列单传自己那对标记进来，读的是它自己那一段。"""
+    i = src.find(begin)
+    j = src.find(end, i + 1) if i >= 0 else -1
     if j < 0:
         return {}
     return {unquote(html.unescape(href)): int(t) for t, href in FILM_ROW.findall(src[i:j])}
+
+
+def entered_at(rel, hist, ledger):
+    """这一页进店的那一刻：先看 git 历史，读不到看单子上原来写的，都没有拿文件的修改时间顶着。"""
+    t = (hist or {}).get(rel) or ledger.get(rel)
+    if not t:
+        # 还没提交的新页，历史里没有它：先拿文件的修改时间顶着，提交上去 Actions 会重算成提交那一刻。
+        try:
+            t = int(os.path.getmtime(os.path.join(ROOT, rel)))
+        except OSError:
+            t = 0
+    return t
 
 
 def film_rows(entries, src):
@@ -845,16 +863,9 @@ def film_rows(entries, src):
     rows = []
     for e, (name, sub, ver) in picked:
         rel = e["path"]
-        t = (hist or {}).get(rel) or ledger.get(rel)
-        if not t:
-            # 还没提交的新片，历史里没有它：先拿文件的修改时间顶着，提交上去 Actions 会重算成提交那一刻。
-            try:
-                t = int(os.path.getmtime(os.path.join(ROOT, rel)))
-            except OSError:
-                t = 0
         shelf = shelf_of(e)
         rows.append({
-            "path": rel, "t": t, "name": name, "sub": sub, "ver": ver,
+            "path": rel, "t": entered_at(rel, hist, ledger), "name": name, "sub": sub, "ver": ver,
             "maker": e["folder"], "marks": film_marks(rel, ver),
             "shelf": "" if shelf == "小卡" else shelf,   # 片子大多在小卡，只标不在小卡的
         })
@@ -867,12 +878,21 @@ def _rgba(color, alpha):
     return f"rgba({int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)},{alpha})"
 
 
-def render_films(rows):
+# 片单和系列单共用 render_films 这一套排法，只换这几样：哪对标记、id 的前缀（那一页的脚本按
+# makers / reel 和 series-makers / series-reel 找）、量词、一部也没有时那句。
+FILM_KIND = {"begin": FILM_BEGIN, "end": FILM_END, "id": "",
+             "zh": "部", "en": ("film", "films"), "none": ("还没有片子。", "No films yet.")}
+
+
+def render_films(rows, kind=None):
     """片单那一段：每家的颜色、一句总数、各家几部，再按月、按天一行一部。
 
     整段是纯 HTML，关了 JS 也是全的；那一页的脚本只在上面加筛选、倒序、记看过。
     每行的 data-t 是进店那一刻（Unix 秒），读不到历史时 film_ledger 从这儿读回去，别删。
+    系列单也用这一个（kind 传 SERIES_KIND）；行里带 cap 的，附注另起一小行写在链接后面。
     """
+    k = kind or FILM_KIND
+    unit = lambda n: k["en"][0] if n == 1 else k["en"][1]
     esc = lambda s: html.escape(str(s), quote=True)
     tag = lambda m: "mk-" + re.sub(r"[^a-z0-9_-]", "_", m.lower())
     day_of = lambda t: datetime.fromtimestamp(t, FILM_TZ)
@@ -880,7 +900,7 @@ def render_films(rows):
     makers = sorted({r["maker"] for r in rows},
                     key=lambda m: (ORDER.index(m), "") if m in ORDER else (len(ORDER), m))
 
-    out = [FILM_BEGIN]
+    out = [k["begin"]]
     # 每家一个颜色，跟首页门牌同一张 PALETTE：白天垫在名字底下，夜里直接拿来写字
     out.append("<style>" + "".join(
         f".{tag(m)}{{--dot:{PALETTE.get(m, PALETTE_DEFAULT)[0]};"
@@ -892,20 +912,21 @@ def render_films(rows):
         yr = first.year != last.year
         zh_d = lambda d: (f"{d.year} 年 " if yr else "") + f"{d.month} 月 {d.day} 日"
         en_d = lambda d: f"{MONTH_EN[d.month - 1][:3]} {d.day}" + (f", {d.year}" if yr else "")
-        zh = f"一共 {len(rows)} 部。头一部 {zh_d(first)}进店，最新一部是 {zh_d(last)}。"
-        en = (f"{len(rows)} films. The first one came in on {en_d(first)}. "
+        u = k["zh"]
+        zh = f"一共 {len(rows)} {u}。头一{u} {zh_d(first)}进店，最新一{u}是 {zh_d(last)}。"
+        en = (f"{len(rows)} {unit(len(rows))}. The first one came in on {en_d(first)}. "
               f"The newest one came in on {en_d(last)}.")
     else:
-        zh, en = "还没有片子。", "No films yet."
+        zh, en = k["none"]
     out.append(f'<p class="tally" data-en="{esc(en)}">{esc(zh)}</p>')
 
     count = Counter(r["maker"] for r in rows)
-    out.append('<p class="makers" id="makers">' + "".join(
+    out.append(f'<p class="makers" id="{k["id"]}makers">' + "".join(
         f'<span class="mk {tag(m)}"><b>{esc(m)}</b><span class="c">{count[m]}</span></span>'
         for m in makers) + "</p>")
 
     per_day = Counter(day_of(r["t"]).strftime("%Y-%m-%d") for r in rows)
-    out.append('<div class="reel" id="reel">')
+    out.append(f'<div class="reel" id="{k["id"]}reel">')
     mon = day = None
     for r in rows:
         d = day_of(r["t"])
@@ -924,7 +945,7 @@ def render_films(rows):
             out.append(f'<section class="day" data-day="{day}">')
             out.append(f'<h3 class="dh"><time datetime="{day}">{d.month:02d}-{d.day:02d}</time>'
                        f'<span class="wd" data-en="{WEEK_EN[d.weekday()]}">周{WEEK_ZH[d.weekday()]}</span>'
-                       f'<span class="dn" data-en="{n} film{"" if n == 1 else "s"}">{n} 部</span></h3>')
+                       f'<span class="dn" data-en="{n} {unit(n)}">{n} {k["zh"]}</span></h3>')
             out.append('<ol class="rows">')
 
         title = f'<span class="t">{esc(r["name"])}'
@@ -941,12 +962,14 @@ def render_films(rows):
             by += (f'<span class="at" data-en="{esc(SHELF_EN.get(r["shelf"], r["shelf"]))}">'
                    f'{esc(r["shelf"])}</span>')
         cls = f'f {tag(r["maker"])}' + (" mu" if r["shelf"] == "博物馆" else "")
+        # 附注不进链接、也不进 .t：那一页拿 .t 的字记看过，附注改了不能把看过的记号弄丢
+        cap = f'<span class="cap">{esc(r["cap"])}</span>' if r.get("cap") else ""
         out.append(f'<li class="{cls}" data-t="{r["t"]}"><a href="{up}{encode_path(r["path"])}">'
-                   f'{title}<span class="by">{by}</span></a></li>')
+                   f'{title}<span class="by">{by}</span></a>{cap}</li>')
     if day:
         out.append("</ol></section></section>")
     out.append("</div>")
-    out.append(FILM_END)
+    out.append(k["end"])
     return "\n".join(out)
 
 
@@ -967,6 +990,143 @@ def write_film_list(entries, check_only=False):
         print(f"::warning::小萌物片单这次没生成成（{type(exc).__name__}: {exc}），沿用上一版", file=sys.stderr)
         return 0, None
     new = splice(src, FILM_BEGIN, FILM_END, fresh)
+    if new == src:
+        return len(rows), False
+    if not check_only:
+        open(FILM_PAGE, "w", encoding="utf-8").write(new)
+    return len(rows), True
+
+
+# ---------------------------------------------------------------------------
+# 小萌物风格系列的系列单（也在 claude/盲盒/小萌物片单.html 里，是片单的背面）
+#
+# 平时那一页是片单；点一下页头的大标题，整页翻成系列单：店里所有「小萌物风格系列」的小卡，
+# 跟片单一样按进店先后、按月按天排，也能记看过的，再点一下翻回片单。系列单在这里生成，
+# 写进那一页的 SERIES:BEGIN/END 之间（片单那一段后面）：新卡推上来，Actions 重跑，系列单自己多一行。
+#
+# 认法：卡自己的 <head> 里写这一行，跟 <title> 放在一块：
+#     <meta name="momo-series" content="小萌物风格系列">
+# 认的是 name="momo-series"；content 写什么都行，只是不能空着。引号单双、谁先谁后、空格都不挑；
+# 写在注释里的不算，写在 <body> 里的不算。生成器跟读 <title> 一样只读每页开头那 12000 字节，
+# 所以别写到一大段样式后面去。以后的系列小卡都这样自己报到，不用改这里。
+# 这一行定下来之前就进店的那几张，卡本身不动，路径记在 SERIES_EXTRA 里；哪张挪走、删掉了，
+# 它那一行自己失效，不报错。写了那一行、但不该上系列单的，往 SERIES_SKIP 加一行。
+# 小萌物短片在片单上，就算也写了这一行，也不重复上系列单，除非写进 SERIES_EXTRA。
+#
+# 每行的名字照卡自己的 <title>：按 · 切开，第一段是名字，后面的淡一点跟着（「小萌物道中八景 · 浮世绘」）；
+# 附注照它的 <meta name="description">（跟首页那一行同一句），在名字底下另起一小行。
+# 先后跟片单同一套：第一次进店的那个提交（film_history 里写了怎么认，两张单子共用一份），
+# 读不到完整历史就沿用系列单里已经写着的日子，还没提交的先拿文件修改时间顶着。
+# 这一段出了岔子，跟片单一样只留一条警告、沿用上一版，不连累首页和片单。
+# ---------------------------------------------------------------------------
+SERIES_BEGIN = "<!-- SERIES:BEGIN 由 tools/build_index.py 自动生成，不要手改 -->"
+SERIES_END = "<!-- SERIES:END -->"
+SERIES_META = "momo-series"
+
+# 那一行 <meta> 定下来之前就进店的系列小卡（2026-12-02 那一批），卡里没写那一行，记在这里。
+# 新卡不往这里加，写那一行 <meta> 就行；这里哪张以后补写了那一行，这一行留着也不碍事。
+SERIES_EXTRA = {
+    "claude/小卡/小萌物道中八景.html",
+    "claude/小卡/退件信箱.html",
+    "claude/小卡/慕夏邮票册.html",
+    "claude/小卡/小萌物博物图鉴.html",
+    "claude/小卡/褪色篇.html",
+    "claude/小卡/满城灯火预告函.html",
+    "claude/小卡/泥金手抄本.html",
+    "claude/小卡/雾里的小萌物.html",
+    "claude/小卡/毒药柜.html",
+    "claude/小卡/晴日号.html",
+    "claude/小卡/哈欠计划.html",
+}
+# 写了那一行、但不该上系列单的
+SERIES_SKIP = set()
+
+SERIES_KIND = {"begin": SERIES_BEGIN, "end": SERIES_END, "id": "series-",
+               "zh": "张", "en": ("card", "cards"), "none": ("还没有系列小卡。", "No series cards yet.")}
+
+
+class _SeriesMeta(HTMLParser):
+    """只看 <head>：碰到 <meta name="momo-series" content="…"> 就记下 content，到 </head> 或 <body> 为止。
+    属性的大小写、引号、先后、实体都交给标准库的解析器，同一个属性写了两遍按头一个算（同浏览器）。"""
+
+    def __init__(self):
+        super().__init__()
+        self.label, self.done = "", False
+
+    def handle_starttag(self, tag, attrs):
+        if self.done:
+            return
+        if tag == "body":
+            self.done = True
+        elif tag == "meta":
+            a = {}
+            for k, v in attrs:
+                a.setdefault(k, (v or "").strip())
+            if a.get("name", "").lower() == SERIES_META and a.get("content"):
+                self.label, self.done = a["content"], True
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.done = True
+
+
+def series_label(rel):
+    """这一页 <head> 里 momo-series 那一行写的 content；没写、写在注释里、写空了，都返回空串。"""
+    head = page_head(os.path.join(ROOT, rel))
+    if SERIES_META not in head.lower():      # 绝大多数页一眼就过，不用细读
+        return ""
+    p = _SeriesMeta()
+    try:
+        p.feed(head)
+    except Exception:                         # 哪一页把解析器噎住了，就当它没写，别的卡照常上单
+        return ""
+    return p.label
+
+
+def series_rows(entries, src):
+    """挑出店里所有的系列小卡，配上进店的那一刻，新的在前；同一刻进的按文件名排。"""
+    picked = []
+    for e in entries:
+        rel = e["path"]
+        if rel not in SERIES_EXTRA:
+            film = rel in FILM_EXTRA or (rel not in FILM_SKIP and film_parts(e["title"]) is not None)
+            if rel in SERIES_SKIP or film or not series_label(rel):
+                continue
+        picked.append(e)
+
+    hist = film_history() if picked else None
+    ledger = film_ledger(src, SERIES_BEGIN, SERIES_END)
+    rows = []
+    for e in picked:
+        rel = e["path"]
+        segs = [s for s in FILM_SPLIT.split(e["title"]) if s] or [e["title"]]
+        shelf = shelf_of(e)
+        rows.append({
+            "path": rel, "t": entered_at(rel, hist, ledger),
+            "name": segs[0], "sub": " · ".join(segs[1:]), "ver": "", "cap": e["blurb"],
+            "maker": e["folder"], "marks": film_marks(rel, ""),
+            "shelf": "" if shelf == "小卡" else shelf,   # 跟片单一样，只标不在小卡的
+        })
+    rows.sort(key=lambda r: (-r["t"], r["path"]))
+    return rows
+
+
+def write_series_list(entries, check_only=False):
+    """把系列单写进片单那一页的 SERIES 那一段。页不在、标记不在就当没这回事，不报错。"""
+    if not os.path.exists(FILM_PAGE):
+        return 0, None
+    src = open(FILM_PAGE, encoding="utf-8").read()
+    if SERIES_BEGIN not in src or SERIES_END not in src:
+        print("小萌物片单那一页找不到 SERIES 标记，系列单没写进去", file=sys.stderr)
+        return 0, None
+    # 同片单：这一段哪儿出了岔子，只留一条警告、沿用上一版，不连累首页清单和片单，也不发失败邮件。
+    try:
+        rows = series_rows(entries, src)
+        fresh = render_films(rows, SERIES_KIND)
+    except Exception as exc:
+        print(f"::warning::小萌物系列单这次没生成成（{type(exc).__name__}: {exc}），沿用上一版", file=sys.stderr)
+        return 0, None
+    new = splice(src, SERIES_BEGIN, SERIES_END, fresh)
     if new == src:
         return len(rows), False
     if not check_only:
@@ -1001,6 +1161,7 @@ def main():
     if "--check" in sys.argv:
         n_lines, phone_stale = write_phone_lines(entries, check_only=True)
         n_films, films_stale = write_film_list(entries, check_only=True)
+        n_series, series_stale = write_series_list(entries, check_only=True)
         if new != src:
             print("index.html 需要重新生成（跑 python3 tools/build_index.py）", file=sys.stderr)
             return 1
@@ -1010,7 +1171,11 @@ def main():
         if films_stale:
             print("小萌物片单需要重新生成（跑 python3 tools/build_index.py）", file=sys.stderr)
             return 1
-        print(f"index.html 是最新的（{len(entries)} 个页面，总机 {n_lines} 条线路，片单 {n_films} 部）")
+        if series_stale:
+            print("小萌物系列单需要重新生成（跑 python3 tools/build_index.py）", file=sys.stderr)
+            return 1
+        print(f"index.html 是最新的（{len(entries)} 个页面，总机 {n_lines} 条线路，"
+              f"片单 {n_films} 部，系列单 {n_series} 张）")
         return 0
 
     n_lines, phone_changed = write_phone_lines(entries)
@@ -1019,6 +1184,10 @@ def main():
     n_films, films_changed = write_film_list(entries)
     if films_changed:
         print(f"小萌物片单已更新：{n_films} 部")
+    # 片单那一页写过了再读一遍：两段在同一个文件里，各写各的那一段
+    n_series, series_changed = write_series_list(entries)
+    if series_changed:
+        print(f"小萌物系列单已更新：{n_series} 张")
 
     if new == src:
         print(f"index.html 无需改动（{len(entries)} 个页面）")
