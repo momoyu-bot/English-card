@@ -710,8 +710,9 @@ def film_parts(title):
     return None
 
 
-def film_marks(rel, ver):
-    """文件名尾巴上的作者记号，照文件名原样、按原来的先后（尾声argon-opus-carbon → argon、opus、carbon）。"""
+def film_tail_marks(rel):
+    """文件名尾巴上的作者记号，一个不省，照文件名原样、按原来的先后（尾声argon-opus-carbon → argon、opus、carbon）。
+    片单上显示哪几个由 film_marks 挑；「找找看」用这里的全部（film_find_text），搜 build 能把 grok 的 Build 片都找出来。"""
     stem = os.path.splitext(os.path.basename(rel))[0]
     marks = []
     m = FILM_MARKS.search(stem)
@@ -719,9 +720,14 @@ def film_marks(rel, ver):
         marks.insert(0, m.group(1))
         stem = stem[:m.start()]
         m = FILM_MARKS.search(stem)
+    return marks
+
+
+def film_marks(rel, ver):
+    """片单上跟在「哪家」后面显示的作者记号：跟所在小机同名的、那家壳子默认带的、标题括号里已经写了的不重复写。"""
     top, low = rel.split("/")[0].lower(), ver.lower()
     skip = {top, FILM_HOUSE_MARK.get(top, top)}
-    return [w for w in marks if w.lower() not in skip and w.lower() not in low]
+    return [w for w in film_tail_marks(rel) if w.lower() not in skip and w.lower() not in low]
 
 
 @lru_cache(maxsize=None)        # 片单、系列单都要它：一趟只读一遍历史，两张单子拿同一份
@@ -864,6 +870,7 @@ def film_rows(entries, src):
     for e, (name, sub, ver) in picked:
         rel = e["path"]
         shelf = shelf_of(e)
+        # 以后挂原著就在这一行里加 "based_on"，「找找看」自己会搜到（见 film_find_text 上面那段）
         rows.append({
             "path": rel, "t": entered_at(rel, hist, ledger), "name": name, "sub": sub, "ver": ver,
             "maker": e["folder"], "marks": film_marks(rel, ver),
@@ -884,11 +891,74 @@ FILM_KIND = {"begin": FILM_BEGIN, "end": FILM_END, "id": "",
              "zh": "部", "en": ("film", "films"), "none": ("还没有片子。", "No films yet.")}
 
 
+# ---------------------------------------------------------------------------
+# 片单那一页的「找找看」搜什么
+#
+# 片单、系列单的每一行 <li> 上都有一个 data-q：这一行能被搜到的字，用空格拼成一串。
+# 那一页的脚本只拿 data-q 去比（不分大小写和全角半角；空格隔开的几个词都对上才算），别的属性一概不看，
+# 所以哪些字能搜到，全在下面 film_find_text 这一个函数里定，页面外壳里的脚本不用跟着改。
+#
+# 以后给片子挂原著（只挂名字，如「雨霖铃」、格林童话的某一篇）：在 film_rows 给每一行加一个
+# "based_on"，值是原著的名字；一部片有好几篇原著就写成 list。film_find_text 已经在读 "based_on"，
+# 加上就能搜到。系列卡也要的话，series_rows 里同样加。
+# 要不要在片单上也显示原著是另一回事，那个改 render_films。别的新东西想让它能搜，也是在 film_find_text 里 add 一下。
+# ---------------------------------------------------------------------------
+def _ver_shown(ver):
+    """版本记号跟在片名后面的样子：括号开头的直接跟着（客满（build版）），别的隔一个 · 。"""
+    return ver if ver[:1] in "（([【〔" else " · " + ver
+
+
+def film_title_text(r):
+    """这一行片名那一格（.t）显示出来的字，跟页面上一字不差：名字、「 · 副标题」、版本记号。"""
+    text = r["name"]
+    if r["sub"]:
+        text += " · " + r["sub"]
+    if r["ver"]:
+        text += _ver_shown(r["ver"])
+    return text
+
+
+def film_find_text(r, day):
+    """这一行写进 data-q 的字，也就是「找找看」能搜到的全部：
+      · 片名，照页面上显示的样子（连副标题、版本），从页面上抄下来的片名原样能搜到；
+      · 哪家拍的（claude、grok……），和文件名尾巴上的全部作者记号，记号带着短横写（-build、-opus）。
+        片单上为了不啰嗦省掉的那几个（grok 的 build、gpt 的 codex）这里也写，搜 build 就是 grok 的 Build 片；
+      · 不在小卡抽屉的那一格（博物馆、小游戏），中文英文各一份，开着 EN 也搜得到；
+      · 系列卡名字底下那句附注；
+      · 进店那天的「月-日」，跟页面上的日子一个写法（11-29）。年份不写：写了的话一搜「26」满屏都是；
+      · 原著 based_on（现在还没有，怎么加见上面那段）。
+    同一个词不重复写，词里的空白折成一个空格。"""
+    words, seen = [], set()
+
+    def add(v):
+        if isinstance(v, (set, frozenset)):
+            v = sorted(v, key=str)           # set 的先后每次跑都不一样，排一下，片单才不会来回变
+        if isinstance(v, (list, tuple)):
+            for x in v:
+                add(x)
+            return
+        v = re.sub(r"\s+", " ", str(v or "")).strip()
+        if v and v.lower() not in seen:
+            seen.add(v.lower())
+            words.append(v)
+
+    add(film_title_text(r))
+    add(r["maker"])
+    add(["-" + m for m in film_tail_marks(r["path"])])
+    if r["shelf"]:
+        add([r["shelf"], SHELF_EN.get(r["shelf"], "")])
+    add(r.get("cap"))
+    add(f"{day.month:02d}-{day.day:02d}")
+    add(r.get("based_on"))
+    return " ".join(words)
+
+
 def render_films(rows, kind=None):
     """片单那一段：每家的颜色、一句总数、各家几部，再按月、按天一行一部。
 
-    整段是纯 HTML，关了 JS 也是全的；那一页的脚本只在上面加筛选、倒序、记看过。
+    整段是纯 HTML，关了 JS 也是全的；那一页的脚本只在上面加筛选、找找看、倒序、记看过。
     每行的 data-t 是进店那一刻（Unix 秒），读不到历史时 film_ledger 从这儿读回去，别删。
+    每行的 data-q 是「找找看」搜的字，在 film_find_text 里拼（上面那段说了以后加原著怎么加）。
     系列单也用这一个（kind 传 SERIES_KIND）；行里带 cap 的，附注另起一小行写在链接后面。
     """
     k = kind or FILM_KIND
@@ -952,8 +1022,7 @@ def render_films(rows, kind=None):
         if r["sub"]:
             title += f'<span class="sub"> · {esc(r["sub"])}</span>'
         if r["ver"]:
-            ver = r["ver"] if r["ver"][:1] in "（([【〔" else " · " + r["ver"]
-            title += f'<span class="ver">{esc(ver)}</span>'
+            title += f'<span class="ver">{esc(_ver_shown(r["ver"]))}</span>'
         title += "</span>"
         by = f'<b>{esc(r["maker"])}</b>'
         if r["marks"]:
@@ -964,8 +1033,9 @@ def render_films(rows, kind=None):
         cls = f'f {tag(r["maker"])}' + (" mu" if r["shelf"] == "博物馆" else "")
         # 附注不进链接、也不进 .t：那一页拿 .t 的字记看过，附注改了不能把看过的记号弄丢
         cap = f'<span class="cap">{esc(r["cap"])}</span>' if r.get("cap") else ""
-        out.append(f'<li class="{cls}" data-t="{r["t"]}"><a href="{up}{encode_path(r["path"])}">'
-                   f'{title}<span class="by">{by}</span></a>{cap}</li>')
+        # data-q 跟在 data-t 后面：film_ledger 的正则不挑先后，可 data-t 别删（读不到历史时日子靠它）
+        out.append(f'<li class="{cls}" data-t="{r["t"]}" data-q="{esc(film_find_text(r, d))}">'
+                   f'<a href="{up}{encode_path(r["path"])}">{title}<span class="by">{by}</span></a>{cap}</li>')
     if day:
         out.append("</ol></section></section>")
     out.append("</div>")
