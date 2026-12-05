@@ -1,0 +1,1963 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>请勿更新 · 小萌物短片</title>
+<meta name="description" content="六只小萌物假装成软件上架商店：没嘴静音、黑球隐身、尾巴占满内存，最后自己点了算了。">
+<meta name="theme-color" content="#E9EEF5">
+<!--
+  小萌物短片《请勿更新》（又叫：假装这里是软件商店）。
+  整部片子是一张 360×640（9:16）逻辑坐标的 canvas，render(t) 给定第几秒就画出那一格；最底下保留导视频用的口子 window.FILM。
+  外框上下只给边距和播放条让 116px（<= 120px），手机竖屏一点开就够大，电脑上被屏幕高度管住。
+  字幕不硬编码在绘制脚本里：底下「字幕本」那几行就是字幕本身，点哪句跳到哪句。
+
+  想法：把整个 9:16 竖屏画布搭成一页可视化软件商店详情页，六只小萌物把自己打包成一款叫《六小只 Pro》的离谱软件上架，
+  一路展示软件名字、宣传截图、版本号与负优化更新日志、控评翻车的评论区、零元内购，最后被人手欠点下「获取」，
+  卡在 99% 撑爆图标，由 Clawd 自己伸钳点下崩溃弹窗上的「算了」收摊午休。不谄媚、不感伤，纯荒诞吐槽。
+
+  六只全员在场演完全片，画法照三页造型宪法（tools/小萌物画法.txt），随剧情与 UI 组件变形：
+    - Clawd → claude/小科普/Clawd造型宪法（Code版）.html（#d47f59 纯色，147×98 扁矩形壳、平伸双钳、踩角四腿、竖条黑眼、无嘴；
+      变形：缩进圆角方框当图标底座、抻长四条腿假装业绩柱状图、切 DLC 内八站姿演示无意义更新、压成垫底方砖、抻长右钳自己点「算了」）
+    - 小粉、小紫、小黑 → claude/小科普/小脸蛋造型宪法（实测版） (1).html（sRGB #FF309B / #9159FE / #000000，右上反斜杠胶囊缝 rotate(-26.2°)、
+      右缝窄三分之一、evenodd 挖空透底；变形：小黑横向拉扁混进屏幕顶冒充灵动岛并在纯黑深色模式里彻底隐身，小粉鼓成图标右上角消不掉的 99+ 红点角标，
+      小紫困得摊成扁紫麻薯饼把业绩柱状图压垮，眼洞现场透出彩色壁纸条）
+    - StashYu / FetchMo → claude/小科普/momoyu造型宪法.html（20×13 像素格子图逐格照抄 + 尾巴 DLC，整数倍绘制；全片仅 StashYu 用火红 #E2552B；
+      变形：FetchMo 横向拉成液态长猫条越过钥匙叼走加载转圈、踮脚拿竖尾巴刷五星，StashYu 点「清理缓存」时大尾巴鼓胖三圈塞满松果把按钮挤出屏幕、卡住 99% 安装框）
+-->
+<style>
+  :root{
+    --paper:#E9EEF5; --paper-2:#F9FBFE; --ink:#1C222B; --ink-2:#4A5565; --ink-3:#7B8798;
+    --line:#CFD8E3; --accent:#1D6FE8;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --paper:#121620; --paper-2:#1B2130; --ink:#EFF3F8; --ink-2:#B8C2D0; --ink-3:#828E9F;
+      --line:#2D364B; --accent:#5CA0FF;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);color:var(--ink);
+    font-family:var(--sans);font-size:15px;line-height:1.7;
+    overflow-wrap:break-word;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
+    accent-color:var(--accent);
+  }
+  .wrap{
+    max-width:480px;margin:0 auto;
+    padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(40px + env(safe-area-inset-bottom,0px));
+  }
+
+  header{text-align:center;margin-bottom:14px}
+  .tag{font-size:12px;letter-spacing:.18em;color:var(--ink-3)}
+  h1{
+    margin:5px 0 3px;font-weight:650;font-size:clamp(1.55rem,1.25rem + 1.5vw,1.84rem);line-height:1.28;
+    letter-spacing:.12em;text-indent:.12em;color:var(--ink);text-wrap:balance;
+  }
+  .aka{margin:0 0 8px;font-size:12.5px;color:var(--ink-3);letter-spacing:.06em}
+  .lede{margin:0;color:var(--ink-2);font-size:14px;line-height:1.66;text-wrap:pretty}
+
+  .player{display:none}
+  .js .player{display:block}
+  /* 短片画面先给够：外框上下只给边距和播放条让 116px（<= 120px），场次按钮与字幕本往下滑看 */
+  .player{width:100%;max-width:min(100%, calc((100vh - 116px) * 9 / 16));margin:0 auto 24px}
+  @supports (height:100svh){
+    .player{max-width:min(100%, calc((100svh - 116px) * 9 / 16))}
+  }
+  .screen{
+    position:relative;border-radius:16px;overflow:hidden;background:#F2F4F8;
+    box-shadow:0 0 0 1px var(--line), 0 12px 30px -18px rgba(18,28,48,.55);
+    aspect-ratio:9/16;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  }
+  .screen canvas{display:block;width:100%;height:100%}
+  .big{
+    position:absolute;left:50%;top:61%;transform:translate(-50%,-50%);
+    width:66px;height:66px;border-radius:50%;border:0;padding:0;cursor:pointer;
+    background:rgba(20,28,44,.72);color:#FAFBFD;font:inherit;font-size:22px;line-height:66px;text-align:center;
+    box-shadow:0 0 0 1px rgba(255,255,255,.72);
+  }
+  .big.again{width:auto;padding:0 20px;border-radius:99px;height:46px;line-height:46px;font-size:15px;letter-spacing:.08em}
+  .playing .big{display:none}
+
+  .ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:9px 2px 2px;font-size:12.5px;color:var(--ink-3)}
+  .ctrl button{
+    font:inherit;font-size:12.5px;color:var(--ink);background:var(--paper-2);cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;padding:5px 14px;min-height:32px;
+  }
+  .ctrl button:active{opacity:.82}
+  .ctrl .time{font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .ctrl .sp{flex:1;min-inline-size:0}
+  input[type=range]{width:100%;margin:5px 0 4px;accent-color:var(--accent);height:28px;cursor:pointer}
+  @supports not (accent-color: #1D6FE8){
+    input[type=range]{-webkit-appearance:none;appearance:none;background:transparent}
+    input[type=range]::-webkit-slider-runnable-track{
+      width:100%;height:8px;border-radius:4px;
+      background:linear-gradient(to right,var(--accent) var(--progress,0%),var(--line) var(--progress,0%));
+    }
+    input[type=range]::-webkit-slider-thumb{
+      -webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:50%;
+      background:var(--accent);margin-top:-5px;
+    }
+    input[type=range]::-moz-range-track{width:100%;height:8px;border-radius:4px;background:var(--line)}
+    input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:var(--accent)}
+    input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:0}
+  }
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+  .chips button{
+    font:inherit;font-size:12.5px;color:var(--ink-2);background:transparent;cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;padding:4px 10px;min-height:30px;
+  }
+  .chips button.on{color:var(--accent);border-color:var(--accent);background:var(--paper-2)}
+  @media (pointer: coarse){
+    .ctrl button,.chips button{min-height:40px}
+    input[type=range]{height:36px}
+  }
+
+  .script{margin:10px 0 0;padding:20px 18px 8px;border-radius:16px;background:var(--paper-2);box-shadow:0 0 0 1px var(--line)}
+  .script h2,.notes h2{margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:.16em;color:var(--ink-3);text-align:center;text-wrap:balance}
+  .sc{margin:0 0 16px}
+  .sc h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink-2);line-height:1.6;text-wrap:balance}
+  .sc h3 .no{color:var(--accent);font-size:14px;margin-right:8px}
+  .sc h3 .ln{color:var(--ink-3);margin-left:8px;font-size:12.5px;font-weight:400;letter-spacing:.04em}
+  .sc p{margin:0;padding:3.5px 0 3.5px 10px;border-left:2px solid transparent;color:var(--ink);font-size:14.5px;text-wrap:pretty}
+  .js .sc p{cursor:pointer}
+  .sc p.on{border-left-color:var(--accent);color:var(--accent)}
+  .sc p[data-k="big"]{font-weight:600;letter-spacing:.10em}
+  .sc p[data-k="end"]{font-weight:600}
+
+  .notes{margin:18px 0 0;padding:20px 18px 14px;border-radius:16px;background:var(--paper-2);box-shadow:0 0 0 1px var(--line)}
+  .notes ul{margin:4px 0 6px;padding:0;list-style:none}
+  .notes li{margin:0 0 8px;padding:0 0 0 12px;border-left:2px solid var(--line);font-size:13.5px;line-height:1.75;color:var(--ink-2);text-wrap:pretty}
+
+  footer{margin:26px 0 0;text-align:center;font-size:12px;color:var(--ink-3);line-height:1.9}
+</style>
+</head>
+<body>
+<script>document.documentElement.className='js';</script>
+<div class="wrap">
+  <header>
+    <div class="tag">小萌物 · 短片</div>
+    <h1>请勿更新</h1>
+    <p class="aka">又叫：假装这里是软件商店</p>
+    <p class="lede">假如这里是软件商店，六只小萌物合起来是一款软件——<br>名字叫《六小只 Pro》，体积十二点八个 G，<br>宣传图全靠硬撑，更新日志越修越坏，<br>连五星好评都是大尾巴躲在卡片后头自己敲的。</p>
+  </header>
+
+  <div class="player" id="player">
+    <div class="screen" id="screen">
+      <canvas id="film" width="360" height="640" role="img" aria-label="请勿更新（又叫：假装这里是软件商店）：六只小萌物在可视化软件商店页面里假装成一款叫《六小只 Pro》的软件。序幕里小黑拉扁混进屏幕顶端冒充灵动岛，Clawd 缩进圆角方框当图标底座，狐狸和猫硬往里挤，小粉蹦上右上角鼓成消不掉的 99+ 红点，安装包写着离谱的 12.8G 全是 StashYu 尾巴里的松果。第一场看宣传截图：Clawd 抻长四条腿假装业绩柱状图被秒睡摊成紫麻薯饼的小紫压垮；FetchMo 拉成液态长猫条绕开钥匙把加载转圈叼跑；切到纯黑深色模式时小黑当场隐身。第二场看版本 6.0.4 负优化日志：Clawd 切内八站姿毫无提升、试开平滑动画卡在半格里回滚成蹦迪方格步、像素狐猫拍飞圆角滤镜、点清理缓存时 StashYu 大尾巴鼓胖三圈直接把按钮挤出屏幕。第三场看评论区：FetchMo 涂黄漆刷五星掉回 2.3 分，一星投诉小脸蛋眼珠是抠漏的两个洞，StashYu 露着尖耳朵和大尾巴匿名写五星求充松果被抓包。第四场有人手欠点下获取：刷脸扫不出 Clawd 的下巴和嘴改用扁钳拍过，六只变形往桌面图标里钻，大胖尾巴卡在 99%。尾声松果炸屏进入卸载狂抖模式，弹出意外退出窗口，Clawd 自己伸长扁钳点下算了，全员收摊挂牌午休。"></canvas>
+      <button class="big" id="big" type="button" aria-label="播放">▶</button>
+    </div>
+    <div class="ctrl">
+      <button type="button" id="pp">播放</button>
+      <span class="time" id="time">0:00 / 0:00</span>
+      <span class="sp"></span>
+      <button type="button" id="snd" aria-pressed="true">声音 开</button>
+    </div>
+    <input type="range" id="seek" min="0" max="2240" step="1" value="0" aria-label="进度">
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <section class="script" id="script">
+    <h2>字 幕 本</h2>
+    <div class="sc" data-scene="xu" data-dur="34" data-chip="序 · 假装上架">
+      <h3><span class="no">序</span>假装上架<span class="ln">灵动岛伪装 · 99+红点 · 12.8G尾巴包</span></h3>
+      <p data-t="0.6-3.8">今天不演童话，六只把自己打包上架了软件商店。</p>
+      <p data-t="4.2-7.6">小黑主动拉扁身子，混进顶上冒充灵动岛——别眨眼，穿帮了！</p>
+      <p data-t="8.0-11.4">Clawd 缩进圆角方框当底图，狐狸和暹罗猫往壳顶硬挤；</p>
+      <p data-t="11.8-15.2">小粉蹦上右上角鼓成「99+」红点，怎么戳都消不掉。</p>
+      <p data-t="15.6-19.2">软件大名叫《六小只 Pro》，主打功能：全自动占地方。</p>
+      <p data-t="19.6-23.2">年龄分级四岁以上——毕竟全员没嘴，想吵架也张不开。</p>
+      <p data-t="23.6-27.6">唯独安装包大小写着十二点八个 G，比大型游戏还能装；</p>
+      <p data-t="28.0-33.2">往卡片底下掀开一瞅，全是 StashYu 塞在大尾巴里的陈年松果！</p>
+    </div>
+
+    <div class="sc" data-scene="yi" data-dur="38" data-chip="一 · 宣传图仅供参考">
+      <h3><span class="no">一</span>宣传图仅供参考<span class="ln">高跷柱状图 · 叼走转圈 · 纯黑隐身</span></h3>
+      <p data-t="0.6-3.8">往下滑到「应用预览」，三张宣传截图一张比一张敢吹。</p>
+      <p data-t="4.2-7.8">第一张吹「效率暴涨」：Clawd 亲自抻长四条腿假装柱状图；</p>
+      <p data-t="8.2-12.4">话音未落，小紫困得啪嗒摊成紫麻薯饼，一屁股把业绩压回谷底。</p>
+      <p data-t="13.0-16.6">第二张吹「精准搜索」：输入找钥匙，FetchMo 尾巴尖抖三下，</p>
+      <p data-t="17.0-21.0">身子拉成一条长长的液态猫条，绕开钥匙，把加载转圈叼跑了！</p>
+      <p data-t="21.4-25.2">现在钥匙没找着，连「正在加载」都加载不出来了。</p>
+      <p data-t="26.0-29.8">第三张吹「完美适配深色模式」：开关啪地切到纯黑底——</p>
+      <p data-t="30.2-33.8">纯黑的小黑当场隐身，找客服报修都截不到它的人影，</p>
+      <p data-t="34.2-37.4">除非背景刚好飘过白条，才从两道挖空的眼缝里漏出点光！</p>
+    </div>
+
+    <div class="sc" data-scene="er" data-dur="40" data-chip="二 · 负优化日志">
+      <h3><span class="no">二</span>负优化日志<span class="ln">内八重构 · 半格卡死 · 大尾巴挤走清理键</span></h3>
+      <p data-t="0.6-3.8">再看「更新内容」，别的软件修漏洞，它们专修原本能用的地方。</p>
+      <p data-t="4.2-8.2">二点一版：把 Clawd 四条腿往里挪成内八字，除了显得心虚毫无提升。</p>
+      <p data-t="8.6-12.4">三点五版：强开丝滑过渡动画，结果卡在半格像素里糊成一团；</p>
+      <p data-t="12.8-16.6">紧急回滚成一蹦一跳的方格步，并嘴硬管这叫复古手感。</p>
+      <p data-t="17.2-21.2">四点八版：美工偷开圆角滤镜想把狐狸和猫磨圆，遭到激烈抗议，</p>
+      <p data-t="21.6-25.6">二十乘十三格一颗不许改，谁敢开抗锯齿就拿爪子拍谁。</p>
+      <p data-t="26.2-30.0">最新六点零四版：重点修复了点「清理缓存」会闪退的问题——</p>
+      <p data-t="30.4-34.8">现在一点清理，StashYu 的大尾巴直接鼓胖三圈，把按钮挤出屏幕！</p>
+      <p data-t="35.2-39.4">按钮都没了，自然也就不会闪退了，逻辑十分严密。</p>
+    </div>
+
+    <div class="sc" data-scene="san" data-dur="42" data-chip="三 · 评论区翻车">
+      <h3><span class="no">三</span>评论区翻车<span class="ln">掉漆二点三分 · 眼洞漏壁纸 · 露耳朵控评</span></h3>
+      <p data-t="0.6-4.0">滑到「评分及评论」，FetchMo 正踮脚拿尾巴往第五颗星上涂黄漆，</p>
+      <p data-t="4.4-8.2">油漆没干啪嗒掉下来三颗，真实评分二点三分，惨不忍睹。</p>
+      <p data-t="8.8-12.6">一星差评投诉：粉球和紫球的眼睛根本没画眼珠，就是抠漏的两个洞，</p>
+      <p data-t="13.0-16.8">换张花壁纸都能顺着斜缝往外漏光！开发者冷酷回复：这叫省显存。</p>
+      <p data-t="17.4-21.4">紧接着刷出一条五星好评，署名「路过热心网友绝非狐狸」：</p>
+      <p data-t="21.8-25.8">强烈呼吁开放松果月卡！可卡片顶上明明露着两只深棕尖耳朵，</p>
+      <p data-t="26.2-30.2">右边还有一条白尖大尾巴正得意地摇来摇去，控评当场抓包！</p>
+      <p data-t="30.8-35.0">底下隐私声明倒是很诚实：本软件绝不偷听讲话，也绝不回嘴；</p>
+      <p data-t="35.4-41.2">内购项目只有零元小鱼干——充完以后，暹罗猫照样不理你。</p>
+    </div>
+
+    <div class="sc" data-scene="si" data-dur="36" data-chip="四 · 卡在百分之九十九">
+      <h3><span class="no">四</span>卡在百分之九十九<span class="ln">手欠点获取 · 刷脸缺下巴 · 全员硬塞小图标</span></h3>
+      <p data-t="0.6-4.0">都写成这样了，屏幕外头居然还是有人手欠点下了「获取」！</p>
+      <p data-t="4.4-8.0">六只当场呆住：不是吧，二点三分的破软件真有人下呀？</p>
+      <p data-t="8.6-12.6">弹出刷脸验证框，绿光对着 Clawd 上下扫了三遍——</p>
+      <p data-t="13.0-16.8">报错：未检测到下巴、脖子和嘴！Clawd 抬起扁钳一拍，糊弄过关。</p>
+      <p data-t="17.4-21.4">桌面腾出空位开始转圈安装，六只赶紧变形往一个小图标里钻：</p>
+      <p data-t="21.8-25.8">Clawd 压成垫底方砖，三颗小脸蛋挤成扁汤圆，小黑也从顶上跳下来；</p>
+      <p data-t="26.2-30.2">FetchMo 化成猫汤灌满缝隙，偏偏 StashYu 那条大胖尾巴塞不进去！</p>
+      <p data-t="30.6-35.2">进度条死死卡在百分之九十九，整个圆角图标鼓成了要炸的胖枕头——</p>
+    </div>
+
+    <div class="sc" data-scene="wei" data-dur="34" data-chip="尾 · 自己点了算了">
+      <h3><span class="no">尾</span>自己点了算了<span class="ln">松果炸屏 · 卸载狂抖 · 伸钳点算了</span></h3>
+      <p data-t="0.6-3.8">嘭的一声，松果炸了一屏幕，百分之九十九当场崩回桌面！</p>
+      <p data-t="4.2-8.0">六只脑门上全挂着灰色的减号小角标，整整齐齐开启卸载狂抖模式。</p>
+      <p data-t="8.6-12.6">屏幕正中弹出系统警告：「六小只 Pro」打不开，开发者没嘴解释；</p>
+      <p data-t="13.0-16.8">底下两个按钮，左边写着「重试也没用」，右边写着「算了」。</p>
+      <p data-t="17.2-21.0">不等机主伸手，Clawd 自己抻长扁钳绕过来，咔哒点下了「算了」！</p>
+      <p data-t="21.4-24.8">破商店布景哗啦收摊，全员弹回原样，挂牌宣布无限期下架午休——</p>
+      <p data-t="25.4-33.2" data-k="end">本次更新毫无长进，<br>建议把内存留给正经软件。</p>
+    </div>
+  </section>
+
+  <section class="notes">
+    <h2>软 件 实 情 备 忘</h2>
+    <ul>
+      <li>每一条槽点都确有其事：Clawd 天生是 1.5:1 的扁矩形橙砖，没有脖子、没有腰、没有嘴，走路靠 <code>steps()</code> 跳格子，还在不同版本里换过踩角与内八站姿；三颗小脸蛋的两道斜缝眼本来就是 <code>evenodd</code> 挖空的洞，透出底下的背景色，纯黑的 <code>#000000</code> 小黑一进纯黑深色背景自然原地失踪。</li>
+      <li>为什么安装包有十二点八个 G：StashYu 和 FetchMo 都是 20×13 格的纯正像素画，按规矩只能整数倍放大、不许开抗锯齿修圆边角；至于超标的软件体积，全怪 StashYu 那条能藏万物的大尾巴不肯清缓存。</li>
+      <li>售后说明：全片用一张 360×640 的画布把软件商店界面和六只的变形现场画在了一起，没有真往手机里装任何东西，点完「算了」即可安心关屏。</li>
+    </ul>
+  </section>
+
+  <footer>
+    一页假装正经的软件商店，六只越描越黑的桌面组件，<br>
+    卡在百分之九十九之后，自己伸钳点下了「算了」。<br>
+    曲子和画面都是一格一格写出来的 · 反重力（gemini）做的 · 2026.12
+  </footer>
+</div>
+<script>
+(function(){
+'use strict';
+var W=360, H=640, TAU=Math.PI*2;
+var cv=document.getElementById('film'), MAIN=cv.getContext('2d'), ctx=MAIN;
+var S=1;
+var SANS='-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei","WenQuanYi Zen Hei",sans-serif';
+
+var SCENES=[], TOTAL=0;
+Array.prototype.forEach.call(document.querySelectorAll('.sc'),function(el){
+  var d=el.dataset;
+  var sc={id:d.scene, dur:+d.dur, chipText:d.chip||'', start:TOTAL, caps:[], el:el};
+  Array.prototype.forEach.call(el.querySelectorAll('p[data-t]'),function(p){
+    var a=p.dataset.t.split('-'), box=document.createElement('div');
+    box.innerHTML=p.innerHTML.replace(/<b[r]\s*\/?>/gi,'\n');
+    sc.caps.push({t0:+a[0], t1:+a[1], text:p.textContent.trim(),
+      say:box.textContent.replace(/^\s+|\s+$/g,''), el:p, k:p.dataset.k||''});
+  });
+  TOTAL+=sc.dur; SCENES.push(sc);
+});
+function sceneStart(id){ for(var i=0;i<SCENES.length;i++) if(SCENES[i].id===id) return SCENES[i].start; return 0; }
+
+function setup(pxW){
+  pxW=Math.max(180,Math.round(pxW));
+  cv.width=pxW; cv.height=Math.round(pxW*H/W); S=cv.width/W;
+}
+var CAM={x:180,y:320,z:1}, A=1, TD={lit:0};
+function cam(x,y,z){ CAM.x=x; CAM.y=y; CAM.z=z; }
+function flat(){ cam(180,320,1); }
+function X(x){ return ((x-CAM.x)*CAM.z+180)*S; }
+function Y(y){ return ((y-CAM.y)*CAM.z+320)*S; }
+function worldT(){ var z=CAM.z*S; ctx.setTransform(z,0,0,z,(-CAM.x*CAM.z+180)*S,(-CAM.y*CAM.z+320)*S); }
+
+function clamp(v){return v<0?0:v>1?1:v;}
+function lerp(a,b,p){return a+(b-a)*p;}
+function smooth(p){p=clamp(p);return p*p*(3-2*p);}
+function stepP(t,t0,d,n){ n=n||8; return Math.floor(clamp((t-t0)/d)*n)/n; }
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function rgbOf(h){ var n=parseInt(h.slice(1),16); return [n>>16&255,n>>8&255,n&255]; }
+function hexA(h,a){ var c=rgbOf(h); return 'rgba('+c[0]+','+c[1]+','+c[2]+','+clamp(a)+')'; }
+function mixH(a,b,p){
+  p=clamp(p); if(p<=0) return a; if(p>=1) return b;
+  var x=rgbOf(a), y=rgbOf(b);
+  return '#'+[0,1,2].map(function(i){ return ('0'+Math.round(lerp(x[i],y[i],p)).toString(16)).slice(-2); }).join('');
+}
+
+function R(x,y,w,h,c,a){
+  var al=(a===undefined?1:a)*A; if(al<=0) return;
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=al>1?1:al; ctx.fillStyle=c;
+  var x0=Math.round(X(x)), x1=Math.round(X(x+w)), ya=Math.round(Y(y)), yb=Math.round(Y(y+h));
+  var y0=Math.min(ya,yb), y1=Math.max(ya,yb);
+  if(x1>x0&&y1>y0) ctx.fillRect(x0,y0,x1-x0,y1-y0);
+  ctx.globalAlpha=1;
+}
+function veilAll(c,a){ if(a<=0) return; ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=a>1?1:a; ctx.fillStyle=c; ctx.fillRect(0,0,cv.width,cv.height); ctx.globalAlpha=1; }
+function roundPathOn(c,x,y,w,h,r){
+  r=Math.max(0,Math.min(r,w/2,h/2));
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+}
+function roundPath(x,y,w,h,r){ roundPathOn(ctx,x,y,w,h,r); }
+function rrect(x,y,w,h,r,c,a,sc,lw){
+  var al=(a===undefined?1:a)*A; if(al<=0||w<=0||h<=0) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.beginPath(); roundPath(x,y,w,h,r||0);
+  if(c){ ctx.fillStyle=c; ctx.fill(); }
+  if(sc){ ctx.strokeStyle=sc; ctx.lineWidth=lw||1; ctx.stroke(); }
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function dot(x,y,r,c,a){
+  var al=(a===undefined?1:a)*A; if(al<=0||r<=0) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.fillStyle=c;
+  ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill();
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function ell(x,y,rx,ry,c,a,rot){
+  var al=(a===undefined?1:a)*A; if(al<=0||rx<=0||ry<=0) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.fillStyle=c;
+  ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rot||0,0,TAU); ctx.fill();
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function ring(x,y,r,c,lw,a){
+  var al=(a===undefined?1:a)*A; if(al<=0||r<=0) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.strokeStyle=c; ctx.lineWidth=lw||1;
+  ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.stroke();
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function segLine(pts,c,lw,a){
+  var al=(a===undefined?1:a)*A; if(al<=0||pts.length<4) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.strokeStyle=c; ctx.lineWidth=lw||1;
+  ctx.lineJoin='round'; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(pts[0],pts[1]); for(var i=2;i<pts.length;i+=2) ctx.lineTo(pts[i],pts[i+1]);
+  ctx.stroke(); ctx.lineCap='butt'; ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function qcurve(x0,y0,cx,cy,x1,y1,c,lw,a){
+  var al=(a===undefined?1:a)*A; if(al<=0) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.strokeStyle=c; ctx.lineWidth=lw||1; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(x0,y0); ctx.quadraticCurveTo(cx,cy,x1,y1); ctx.stroke(); ctx.lineCap='butt';
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function poly(pts,c,a){
+  var al=(a===undefined?1:a)*A; if(al<=0||pts.length<6) return;
+  worldT(); ctx.globalAlpha=al>1?1:al; ctx.fillStyle=c;
+  ctx.beginPath(); ctx.moveTo(pts[0],pts[1]); for(var i=2;i<pts.length;i+=2) ctx.lineTo(pts[i],pts[i+1]);
+  ctx.closePath(); ctx.fill(); ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function glowAt(x,y,r,c,a){
+  var al=(a===undefined?1:a)*A; if(al<=0||r<=0) return;
+  worldT(); var g=ctx.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,hexA(c,al)); g.addColorStop(.45,hexA(c,al*.35)); g.addColorStop(1,hexA(c,0));
+  ctx.fillStyle=g; ctx.fillRect(x-r,y-r,2*r,2*r); ctx.setTransform(1,0,0,1,0,0);
+}
+function vgrad(y0,y1,stops){
+  ctx.setTransform(1,0,0,1,0,0);
+  var g=ctx.createLinearGradient(0,Y(y0),0,Y(y1));
+  stops.forEach(function(st){ g.addColorStop(st[0],st[1]); });
+  ctx.fillStyle=g; ctx.fillRect(0,Math.min(Y(y0),Y(y1)),cv.width,Math.abs(Y(y1)-Y(y0))+2);
+}
+function camK(t,keys){
+  if(t<=keys[0][0]){ cam(keys[0][1],keys[0][2],keys[0][3]); return; }
+  for(var i=1;i<keys.length;i++){
+    if(t<keys[i][0]){
+      var a=keys[i-1], b=keys[i], p=smooth((t-a[0])/(b[0]-a[0]));
+      cam(lerp(a[1],b[1],p), lerp(a[2],b[2],p), a[3]*Math.pow(b[3]/a[3],p)); return;
+    }
+  }
+  var l=keys[keys.length-1]; cam(l[1],l[2],l[3]);
+}
+function cyc(t,t0,list){
+  var tot=0, i; for(i=0;i<list.length;i++) tot+=list[i][1];
+  var u=((t-t0)%tot+tot)%tot;
+  for(i=0;i<list.length;i++){ if(u<list[i][1]) return list[i][0]; u-=list[i][1]; }
+  return list[0][0];
+}
+function blinkOn(t,per,off){ return ((t+off)%per)<.14; }
+
+var SEG=(typeof Intl!=='undefined'&&Intl.Segmenter)?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
+function chars(s){
+  if(SEG) return Array.from(SEG.segment(s),function(x){ return x.segment; });
+  return Array.from(s);
+}
+function wt(s,x,y,o){
+  o=o||{}; var al=(o.a===undefined?1:o.a)*A; if(al<=0||!s) return;
+  var size=(o.size||13)*CAM.z*S;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.font=(o.wt||600)+' '+size+'px '+(o.fam||SANS);
+  ctx.fillStyle=o.c||'#1C222B'; ctx.globalAlpha=al>1?1:al;
+  ctx.textBaseline=o.bl||'middle'; ctx.textAlign=o.al||'center';
+  if(o.glow){ ctx.shadowColor=o.glow; ctx.shadowBlur=5*S; }
+  ctx.fillText(s,X(x),Y(y));
+  ctx.shadowBlur=0; ctx.shadowColor='rgba(0,0,0,0)'; ctx.globalAlpha=1;
+}
+function lsWidth(s,ls){ var w=0, a=chars(s); a.forEach(function(ch){ w+=ctx.measureText(ch).width; }); return w+ls*Math.max(0,a.length-1); }
+function spaced(s,cx,y,ls){
+  var a=chars(s), x=cx-lsWidth(s,ls)/2;
+  a.forEach(function(ch){ ctx.fillText(ch,x,y); x+=ctx.measureText(ch).width+ls; });
+}
+var PUNCT='，。、！？；：…—」』）,:.!?';
+var BREAK='，。？！…—：；,:';
+function wrap(s,max,mw){
+  mw=mw||function(x){ return ctx.measureText(x).width; };
+  if(mw(s)<=max) return [s];
+  var a=chars(s), best=-1, mid=a.length/2, i;
+  for(i=1;i<a.length-1;i++){
+    if(BREAK.indexOf(a[i])>=0 && PUNCT.indexOf(a[i+1])<0){
+      if(best<0||Math.abs(i+1-mid)<Math.abs(best-mid)) best=i+1;
+    }
+  }
+  if(best>0){
+    var l=a.slice(0,best).join(''), r=a.slice(best).join('');
+    if(mw(l)<=max&&mw(r)<=max) return [l,r];
+  }
+  var out=[], cur='';
+  a.forEach(function(k){
+    var t=cur+k;
+    if(cur&&mw(t)>max&&PUNCT.indexOf(k)<0){ out.push(cur); cur=k; } else cur=t;
+  });
+  if(cur) out.push(cur);
+  return out;
+}
+
+/* ---------- 六只造型底模与 UI 变形（严格对齐 tools/小萌物画法.txt） ---------- */
+var MC=3, FR=15.5, CK=.34, SC=4/3;
+var CL_C='#d47f59', CL_INK='#120d1d', CL_BLUSH='#F98F8F';
+var CL_EYES={
+  bar:[[70,78,8,21],[158,78,8,21]],
+  smile:[[62,88,8,8],[70,80,8,11],[78,88,8,8],[150,88,8,8],[158,80,8,11],[166,88,8,8]],
+  shut:[[62,86,24,8],[150,86,24,8]],
+  squeeze:[[62,76,8,7],[70,83,8,7],[62,90,8,7],[166,76,8,7],[158,83,8,7],[166,90,8,7]],
+  up:[[70,70,8,21],[158,70,8,21]],
+  down:[[70,86,8,21],[158,86,8,21]]
+};
+var CL_LEGS=[44,68,152,176];
+var CL_LEGS_IN=[65,89,131,155]; /* DLC·内八站姿 */
+function clawdLegs(o){ var lg=o.legs===undefined?21:o.legs; return o.legL||[lg,lg,lg,lg]; }
+function clawdParts(o){
+  var la=o.la||0, ra=o.ra||0, C=o.bodyC||CL_C, fl=clamp(o.flop||0)*21, p=[], wd=o.wide||0, tl=o.tall||0;
+  var baseL=o.inward?CL_LEGS_IN:CL_LEGS;
+  var LL=clawdLegs(o), up=Math.max(LL[0],LL[1],LL[2],LL[3])-21, sh=fl-up;
+  LL.forEach(function(L,i){ if(L-fl>0) p.push([baseL[i]+(i>=2?wd:0),148+sh,15,L-fl,C]); });
+  p.push([44,50+sh-tl,147+wd,98+tl,C]);
+  var rl=Math.max(0,o.reachL||0), rr=Math.max(0,o.reachR||0);
+  if(!o.noClaw){ p.push([20-rl,99+la+sh-tl*.65,24+rl,21,C]); p.push([191+wd,99+ra+sh-tl*.65,25+rr,21,C]); }
+  p.cy=99+sh-tl*.5; p.cxD=118+wd/2;
+  if(!o.noEyes){
+    (CL_EYES[o.eyes||'bar']).forEach(function(e){ p.push([e[0]+(e[0]>=118?wd:0),e[1]+sh-tl,e[2],e[3],CL_INK]); });
+    if(o.blush>0){ p.push([44,101+sh-tl,22,13,CL_BLUSH,o.blush]); p.push([169+wd,101+sh-tl,22,13,CL_BLUSH,o.blush]); }
+  }
+  return p;
+}
+function clawdAt(cx,foot,o,k){
+  k=k||CK*SC; o=o||{};
+  var sx=o.sx===undefined?1:o.sx, sy=o.sy===undefined?1:o.sy;
+  var parts=clawdParts(o), cxD=parts.cxD;
+  if(o.rot||sx!==1||sy!==1){
+    var al=A*(o.alpha===undefined?1:o.alpha); if(al<=0) return;
+    var cyD=parts.cy;
+    worldT(); ctx.translate(cx,foot); ctx.scale(sx,sy); ctx.translate(0,-(169-cyD)*k);
+    if(o.rot) ctx.rotate(o.rot*Math.PI/180);
+    ctx.scale(k,k); ctx.translate(-cxD,-cyD);
+    parts.forEach(function(q){ ctx.globalAlpha=clamp(al*(q[5]===undefined?1:q[5])); ctx.fillStyle=q[4]; ctx.fillRect(q[0],q[1],q[2],q[3]); });
+    ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0); return;
+  }
+  var x=cx-cxD*k, y=foot-169*k;
+  parts.forEach(function(q){ R(x+q[0]*k,y+q[1]*k,q[2]*k,q[3]*k,q[4],q[5]); });
+}
+
+/* 小脸蛋（实测版：#FF309B / #9159FE / #000000，反斜杠胶囊缝 rotate(-26.2)，右缝窄三分之一，evenodd 挖空透底） */
+var FACE=['#FF309B','#9159FE','#000000'];
+function slit(cx,cy,w,h,deg){
+  ctx.save(); ctx.translate(cx,cy); ctx.rotate(deg*Math.PI/180);
+  roundPathOn(ctx,-w/2,-h/2,w,h,Math.min(w,h)/2); ctx.restore();
+}
+function drawFace(cx,cy,r,col,o){
+  o=o||{}; var al=A*(o.alpha===undefined?1:o.alpha); if(al<=0) return;
+  var h=.418*(1-.84*clamp(o.bl||0));
+  worldT(); ctx.translate(cx,cy); if(o.mx) ctx.scale(-1,1);
+  if(o.tilt) ctx.rotate(o.tilt*Math.PI/180);
+  ctx.scale(o.sx||1,o.sy||1);
+  if(o.rot) ctx.rotate(o.rot*Math.PI/180);
+  ctx.globalAlpha=al>1?1:al;
+  var sq=clamp(o.sq||0);
+  if(o.ring){
+    ctx.beginPath();
+    if(sq>0){ roundPathOn(ctx,-r-1.6,-r-1.6,2*r+3.2,2*r+3.2,(r+1.6)*(1-.76*sq)); roundPathOn(ctx,-r-.15,-r-.15,2*r+.3,2*r+.3,(r+.15)*(1-.76*sq)); }
+    else { ctx.arc(0,0,r+1.6,0,TAU); ctx.arc(0,0,r+.15,0,TAU); }
+    ctx.fillStyle=o.ring; ctx.fill('evenodd');
+  }
+  ctx.beginPath();
+  if(sq>0) roundPathOn(ctx,-r,-r,2*r,2*r,r*(1-.76*sq)); else ctx.arc(0,0,r,0,TAU);
+  if(!o.back){
+    slit(.194*r,-.416*r,.194*r,h*r,-26.2);
+    slit(.626*r,-.497*r,.129*r,h*r,-26.5);
+  }
+  ctx.fillStyle=col; ctx.fill('evenodd');
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+function idleRot(t,i){ return -8+(((Math.floor(t/.9)+i)%2)?3:0); }
+
+/* StashYu 与 FetchMo（20×13 像素格子图逐格照抄 + 尾巴 DLC + 整格变形；全片仅 StashYu 用 #E2552B） */
+var FOX={rows:[".D..........D.......",".DM........MD.......",".MCM......MCM...CC..",".MMMMMMMMMMMM..CCCC.",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."],
+  pal:{M:'#E2552B',C:'#FFF3E3',D:'#3B2520'}, line:'#3B2520', eye:'#3B2520',
+  eyes:[[3,4],[9,4]], blush:[[2,6],[11,6]], blushC:'#F59A8C', mid:8, hc:10};
+var CAT={rows:["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.",".....X.MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."],
+  pal:{M:'#F3E7D6',X:'#4E382E'}, line:'#4E382E', eye:'#79C0F0',
+  eyes:[[8,5],[16,5]], blush:[[8,7],[17,7]], blushC:'#F2B8B0', mid:8, hc:12};
+var FOX_TAP=[".D..........D.......",".DM........MD.......",".MCM......MCM.CC....",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+var FOX_IN=[".D..........D.......",".DM........MD.......",".MCM......MCM..CC...",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM.MMMM..",".MMEEMMMMEEMM.MMMMM.","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+var FOX_OUT=[".D..........D........",".DM........MD........",".MCM......MCM....CC..",".MMMMMMMMMMMM...CCCC.",".MMEEMMMMEEMM...MMMM.",".MMEEMMMMEEMM...MMMMM","CCCCCCDDCCCCCC.MMMMM.","..CCCCCCCCCC..MMMMM..","....MMCCMM...MMMMM...","....MMCCMM..MMMMM....","....MMMMMM.MMMMM.....","....DDMMDDMMMM.......","....................."];
+var FOX_DROOP=[".D..........D........",".DM........MD........",".MCM......MCM........",".MMMMMMMMMMMM........",".MMEEMMMMEEMM........",".MMEEMMMMEEMM........","CCCCCCDDCCCCCC.......","..CCCCCCCCCC.........","....MMCCMM...MM......","....MMCCMM..MMMMM....","....MMMMMM.MMMMMMMCC.","....DDMMDDMMMMMMMCCCC","....................."];
+var CAT_STR=["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+var CAT_OUT=["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","...X...MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+var CAT_UP=["....................","........X........X..",".....X.XXX......XXX.","....X...MMMMMMMMMM..","....X..MMMMMMMMMMMM.","....X..MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.",".....X.MMMMMXXMMMMM.","......X.MMMMMMMMMM..",".......XMMMMMMMMMM..","........XMMMMMMMM...",".........XXM..MXX...","...................."];
+var FOX_WAG=[[FOX.rows,.22],[FOX_IN,.22],[FOX.rows,.22],[FOX_OUT,.22]];
+var FOX_TAPTWO=[[FOX_TAP,.18],[FOX.rows,.18],[FOX_TAP,.18],[FOX.rows,.9]];
+var CAT_TWITCH=[[CAT.rows,.55],[CAT_STR,.14],[CAT_OUT,.14],[CAT_STR,.14]];
+
+var N4=[[0,0],[1,0],[0,1],[1,1]];
+function eyeCells(e,i){
+  switch(e){
+    case 'blink':  return {c:[[0,1],[1,1]], k:'L'};
+    case 'happy':  return {c:[[-1,1],[0,0],[1,0],[2,1]], k:'L'};
+    case 'asleep': return {c:[[-1,0],[0,1],[1,1],[2,0]], k:'L'};
+    case 'squeeze':return {c:i?[[1,-1],[0,0],[1,1]]:[[0,-1],[1,0],[0,1]], k:'L'};
+    case 'blank':  return {c:i?[[0,1]]:[[1,1]], k:'E'};
+    case 'wink':   return i?{c:[[-1,1],[0,0],[1,0],[2,1]], k:'L'}:{c:N4, k:'E'};
+    case 'glanceL':return {c:N4.map(function(p){return [p[0]-1,p[1]];}), k:'E'};
+    case 'glanceR':return {c:N4.map(function(p){return [p[0]+1,p[1]];}), k:'E'};
+    default:       return {c:N4, k:'E'};
+  }
+}
+function foxTailCell(r,c){ return (r<=6&&c>=15)||(r===7&&c>=14)||(r>=8&&c>=10); }
+function foxGrow(r,c){ return r>=-6&&r<=11&&((r<=6&&c>=14)||(r===7&&c>=13)||(r>=8&&c>=11)); }
+function fatten(g,n){
+  for(var k=0;k<n;k++){
+    var add=[];
+    Object.keys(g).forEach(function(rs){
+      var r=+rs;
+      Object.keys(g[r]).forEach(function(cs){
+        var c=+cs, v=g[r][c]; if(!foxTailCell(r,c)||(v!=='M'&&v!=='C')) return;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var rr=r+d[0], cc=c+d[1];
+          if((g[rr]&&g[rr][cc])||!foxGrow(rr,cc)) return;
+          add.push([rr,cc,v==='C'&&d[0]<=0&&d[1]>=0?'C':'M']);
+        });
+      });
+    });
+    add.forEach(function(q){ var row=g[q[0]]||(g[q[0]]={}); if(!row[q[1]]) row[q[1]]=q[2]; });
+  }
+}
+function reachTail(g,n){
+  Object.keys(g).forEach(function(rs){
+    var r=+rs, row=g[r], w=r<=7?1:r===8?.75:r===9?.5:r===10?.25:0, s=Math.round(n*w);
+    if(s<=0) return;
+    var cols=[], c;
+    Object.keys(row).forEach(function(cs){ c=+cs; if(foxTailCell(r,c)||foxGrow(r,c)) cols.push(c); });
+    if(!cols.length) return;
+    cols.sort(function(a,b){ return a-b; });
+    var vals=cols.map(function(cc){ return row[cc]; });
+    cols.forEach(function(cc){ delete row[cc]; });
+    cols.forEach(function(cc,j){ row[cc+s]=vals[j]; });
+    if(r>=8) for(c=cols[0];c<cols[0]+s;c++) if(!row[c]) row[c]='M';
+  });
+}
+function momo(ch,x,y,cell,o){
+  o=o||{};
+  var rows=o.rows||ch.rows, g={}, r, c, k, chh=o.ch||cell, st=o.stretch|0, sxG=o.stretchX|0, i, Wd=0;
+  if(sxG>0&&ch===CAT){
+    rows=rows.map(function(rw,ri){
+      var fill=(ri>=7&&ri<=10)?'M':'.';
+      var midStr=''; for(var j=0;j<sxG;j++) midStr+=fill;
+      return rw.slice(0,8)+midStr+rw.slice(8);
+    });
+  }
+  if(st>0){
+    var nr=rows.slice(0,ch.mid+1); for(i=0;i<st;i++) nr.push(rows[ch.mid]);
+    rows=nr.concat(rows.slice(ch.mid+1));
+  }
+  function put(r,c,v){ (g[r]||(g[r]={}))[c]=v; }
+  for(r=0;r<rows.length;r++){
+    if(rows[r].length>Wd) Wd=rows[r].length;
+    for(c=0;c<rows[r].length;c++){ k=rows[r][c]; if(k!=='.') put(r,c,k); }
+  }
+  if(o.reach>0&&ch===FOX) reachTail(g,o.reach);
+  if(o.fat&&ch===FOX) fatten(g,o.fat);
+  ch.eyes.forEach(function(p,idx){
+    var ex=p[0]+(sxG>0&&ch===CAT?sxG:0);
+    N4.forEach(function(q){ put(p[1]+q[1],ex+q[0],'M'); });
+    var e=eyeCells(o.eyes||'normal',idx);
+    e.c.forEach(function(q){ put(p[1]+q[1],ex+q[0],e.k); });
+  });
+  if(o.blush) ch.blush.forEach(function(p){
+    var bx=p[0]+(sxG>0&&ch===CAT?sxG:0);
+    put(p[1],bx,'B');
+  });
+  if(o.flip){
+    var g2={};
+    Object.keys(g).forEach(function(rs){ Object.keys(g[rs]).forEach(function(cs){ (g2[rs]||(g2[rs]={}))[Wd-1-(+cs)]=g[rs][cs]; }); });
+    g=g2;
+  }
+  function col(v){ return !v?null: v==='E'?ch.eye : v==='L'?ch.line : v==='B'?ch.blushC : ch.pal[v]; }
+  var nrow=13+st, yb=y+13*cell-nrow*chh;
+  var oa=o.outline?(o.outA===undefined?1:o.outA)*A:0;
+  if(oa>0){
+    ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=oa>1?1:oa; ctx.fillStyle=o.outline; ctx.beginPath();
+    for(r=-10;r<=nrow;r++){
+      var orow=g[r]; if(!orow) continue;
+      c=-8;
+      while(c<=52){
+        if(!orow[c]){c++;continue;}
+        var e2=c; while(e2+1<=52&&orow[e2+1]) e2++;
+        var ox0=Math.round(X(x+(c-1)*cell)), oy0=Math.round(Y(yb+(r-1)*chh)), ox1=Math.round(X(x+(e2+2)*cell)), oy1=Math.round(Y(yb+(r+2)*chh));
+        ctx.rect(ox0,oy0,ox1-ox0,oy1-oy0); c=e2+1;
+      }
+    }
+    ctx.fill(); ctx.globalAlpha=1;
+  }
+  for(r=-10;r<=nrow;r++){
+    var row=g[r]; if(!row) continue;
+    c=-8;
+    while(c<=52){
+      var cc=col(row[c]); if(!cc){c++;continue;}
+      var c2=c; while(c2+1<=52&&col(row[c2+1])===cc) c2++;
+      R(x+c*cell,yb+r*chh,(c2-c+1)*cell,chh,cc); c=c2+1;
+    }
+  }
+}
+
+var RING='#FFFFFF', OUT='#FFFFFF';
+function outA(){ return clamp(TD.lit); }
+function ringC(i){ var a=outA(); return a>0?hexA(RING,a):null; }
+function pCl(t,cx,foot,o){ o=o||{}; if(!o.eyes) o.eyes=blinkOn(t,5.1,2.4)?'shut':'bar'; clawdAt(cx,foot,o,CK*SC*(o.sc||1)); }
+function pFace(t,i,cx,foot,o){
+  o=o||{}; var sy=o.sy||1, r=o.r||FR*(o.sc||1);
+  var cy=o.cy!==undefined?o.cy:(foot-r*sy);
+  drawFace(cx,cy,r,FACE[i],{rot:o.rot===undefined?idleRot(t,i):o.rot, tilt:o.tilt,
+    bl:o.bl===undefined?(blinkOn(t,4.1+i*.6,i*1.3)?1:0):o.bl,
+    ring:o.ring===undefined?ringC(i):o.ring, sx:o.sx, sy:o.sy, sq:o.sq, mx:o.mx, back:o.back, alpha:o.alpha});
+}
+function pFox(t,cx,foot,o){
+  o=o||{}; if(!o.eyes) o.eyes=blinkOn(t,3.7,.3)?'blink':'normal';
+  if(o.outline===undefined){ o.outline=OUT; o.outA=outA(); }
+  var cell=o.cell||Math.max(1,Math.round(MC*SC*(o.sc||1)));
+  var rows=o.rows||FOX.rows, Wd=rows[0].length;
+  var x0=cx-(o.flip?Wd-FOX.hc:FOX.hc)*cell, y0=foot-12*(o.ch||cell);
+  momo(FOX,x0,y0,cell,o);
+}
+function pCat(t,cx,foot,o){
+  o=o||{}; if(!o.eyes) o.eyes=blinkOn(t,4.3,1.7)?'blink':'normal';
+  if(o.outline===undefined){ o.outline=OUT; o.outA=outA(); }
+  var cell=o.cell||Math.max(1,Math.round(MC*SC*(o.sc||1)));
+  var sxG=o.stretchX|0;
+  var rows=o.rows||CAT.rows, Wd=rows[0].length+sxG;
+  var hc=CAT.hc+sxG*.5;
+  var x0=cx-(o.flip?Wd-hc:hc)*cell, y0=foot-12*(o.ch||cell);
+  momo(CAT,x0,y0,cell,o);
+}
+function zzAt(t,x,y,c){
+  var u=(t%2.2)/2.2, s=Math.floor(u*5);
+  ['z','z','Z'].forEach(function(g,i){
+    if(s>=i) wt(g,x+i*7,y-i*7-s*1.2,{size:9+i*2,wt:700,c:c||'#7B61FF',a:u<.82?1:(1-u)*5});
+  });
+}
+
+/* ---------- 软件商店可视化 UI 组件 ---------- */
+var UI_BLUE='#007AFF', UI_BG='#F2F4F8', UI_CARD='#FFFFFF', UI_LINE='#E2E7F0', UI_SUB='#7C8696', UI_STAR='#F59E0B', UI_RED='#E53935', UI_GREEN='#269E5A';
+
+function drawStar(cx,cy,r,c,a){
+  var pts=[], i, ang, rad;
+  for(i=0;i<10;i++){
+    ang=-Math.PI/2+i*Math.PI/5;
+    rad=(i%2===0)?r:r*.42;
+    pts.push(cx+Math.cos(ang)*rad, cy+Math.sin(ang)*rad);
+  }
+  poly(pts,c,a);
+}
+function drawStars(x0,y,nFull,maxN,r,gap){
+  r=r||5.2; gap=gap||12.5;
+  for(var i=0;i<maxN;i++){
+    drawStar(x0+i*gap,y,r,i<nFull?UI_STAR:'#D5DCE6',1);
+  }
+}
+function drawSpinner(cx,cy,r,ang,col){
+  for(var i=0;i<8;i++){
+    var a0=ang+i*TAU/8, al=.2+.8*((i/8));
+    segLine([cx+Math.cos(a0)*r*.48,cy+Math.sin(a0)*r*.48,cx+Math.cos(a0)*r,cy+Math.sin(a0)*r],col||'#64748B',2,al);
+  }
+}
+function drawPinecone(cx,cy,sc,a){
+  sc=sc||1; var al=a===undefined?1:a;
+  ell(cx,cy+1*sc,5.6*sc,7.2*sc,'#7A4B2A',al);
+  ell(cx-2.2*sc,cy-.5*sc,2.6*sc,2.2*sc,'#9C643B',al);
+  ell(cx+2.2*sc,cy-.5*sc,2.6*sc,2.2*sc,'#9C643B',al);
+  ell(cx,cy-3.5*sc,2.8*sc,2.2*sc,'#B0764B',al);
+  segLine([cx,cy-7*sc,cx+1.5*sc,cy-9.5*sc],'#54331C',1.5*sc,al);
+}
+function drawMinusBadge(cx,cy,sc){
+  sc=sc||1;
+  dot(cx,cy,8.5*sc,'#8E96A4',.95);
+  ring(cx,cy,8.5*sc,'#FFFFFF',1.2*sc,.95);
+  R(cx-4.2*sc,cy-1.1*sc,8.4*sc,2.2*sc,'#FFFFFF');
+}
+
+/* 顶部手机状态栏 + 小黑冒充的灵动岛 + 底部标签栏（给 548..640 留做干净字幕托盘） */
+function drawStoreShell(lt,o){
+  o=o||{};
+  var dark=!!o.dark;
+  R(0,0,360,640,dark?'#0E1117':UI_BG);
+  /* 顶部导航条 */
+  R(0,0,360,o.noNav?38:68,dark?'#161B24':'#F9FAFC');
+  if(!o.noNav){
+    R(0,68,360,1,dark?'#283040':UI_LINE);
+    wt('‹ 搜索',38,53,{size:13,wt:600,c:UI_BLUE});
+    if(o.navTitle) wt(o.navTitle,180,53,{size:13,wt:700,c:dark?'#F1F5F9':'#1C222B'});
+    dot(332,53,10,dark?'#232B3A':'#EBF2FC');
+    wt('⋯',332,52,{size:12,wt:800,c:UI_BLUE});
+  }
+  /* 状态栏时间与电量 */
+  wt('9:41',42,20,{size:11.5,wt:700,c:dark?'#F1F5F9':'#1C222B'});
+  R(304,16,3.2,4,dark?'#E2E8F0':'#1C222B'); R(309,14.5,3.2,5.5,dark?'#E2E8F0':'#1C222B'); R(314,13,3.2,7,dark?'#E2E8F0':'#1C222B');
+  rrect(322,14,19,10,2.5,null,1,dark?'#94A3B8':'#475569',1.1);
+  R(324,16,13,6,UI_GREEN); R(342,17,1.5,4,dark?'#94A3B8':'#475569');
+
+  /* 小黑冒充灵动岛（除非 hideIsland 为真） */
+  if(!o.hideIsland){
+    /* 底下一块浅白底衬，让小黑睁眼时两道挖空斜缝清晰漏出亮底！ */
+    rrect(136,10,88,20,10,'#F8FAFC',1);
+    var bl=o.islandBlink!==undefined?o.islandBlink:(blinkOn(lt,2.8,.4)?1:0);
+    drawFace(180,20,17.5,FACE[2],{sx:2.55,sy:.58,sq:.32,rot:0,bl:bl});
+  } else {
+    rrect(142,11,76,18,9,'#05070B',1);
+  }
+
+  /* 底部商店标签托盘（y=548..640，柔和退后，衬托 592 处的字幕胶囊） */
+  R(0,548,360,92,dark?'#11151E':'#E8ECF3');
+  R(0,548,360,1,dark?'#262E3D':'#D5DCE8');
+  [['Today',45],['游戏',135],['App',225],['搜索',315]].forEach(function(tb,idx){
+    var on=idx===2;
+    wt(tb[0],tb[1],563,{size:9.5,wt:on?700:500,c:on?UI_BLUE:(dark?'#64748B':'#8C96A6'),a:.72});
+  });
+}
+
+/* 标准六小只应用圆角方图标（cx,cy 为中心，sz 为边长） */
+function drawSixAppIcon(t,cx,cy,sz,o){
+  o=o||{};
+  var r=sz*.225, x0=cx-sz/2, y0=cy-sz/2;
+  rrect(x0,y0,sz,sz,r,'#DCEBFA',1,'#BFD5EC',1.2);
+  /* 图标内部底色渐变感色块 */
+  rrect(x0+3,y0+3,sz-6,sz-6,r-2,'#EEF6FF',1);
+  var k=sz/108;
+  /* StashYu 和 FetchMo 在后排探头 */
+  pFox(t,cx-20*k,cy+6*k,{cell:Math.max(1,Math.round(2*k)),rows:FOX.rows,eyes:'happy'});
+  pCat(t,cx+22*k,cy+8*k,{cell:Math.max(1,Math.round(2*k)),flip:true,rows:CAT_UP,eyes:'happy'});
+  /* 小紫在左侧探头 */
+  pFace(t,1,cx-27*k,cy+30*k,{r:12*k,rot:-6});
+  /* Clawd 缩在正中当扁砖主程序 */
+  clawdAt(cx+4*k,cy+46*k,{sx:.88,sy:1.02,eyes:blinkOn(t,4.2,1.1)?'shut':'bar',la:-6,ra:-6},.29*k);
+  /* 右上角消不掉的小粉 99+ 红点角标 */
+  if(!o.noBadge){
+    var pop=o.badgePop===undefined?1:o.badgePop;
+    if(pop>0){
+      var bx=x0+sz-4*k, by=y0+6*k+Math.sin(t*5.5)*1.8*k;
+      drawFace(bx,by,16*k*pop,FACE[0],{sx:1.22,sy:.94,rot:-5,ring:'#FFFFFF'});
+      wt('99+',bx-2*k,by+3*k,{size:8.5*k*pop,wt:800,c:'#FFFFFF'});
+    }
+  }
+}
+
+/* ---------- 六场分镜绘制（序 + 宣传图 + 更新日志 + 评论区 + 99%硬塞 + 伸钳点算了） ---------- */
+var DRAW={}, SEAM={xu:'#E8EEF6', yi:'#E8EEF6', er:'#E8EEF6', san:'#E8EEF6', si:'#1A2234', wei:'#1A2234'};
+var CONES_XU=[[-28,0,.92],[-10,4,1.05],[12,2,.96],[30,5,1.1],[48,1,.88],[-18,-9,.85],[6,-10,.95],[26,-8,.9]];
+
+/* 序 · 假装上架（34s）：小黑钻顶冒充灵动岛，五只拼装应用图标，12.8G 尾巴大包袱露馅 */
+DRAW.xu=function(lt){
+  TD.lit=0;
+  var islandReady=smooth((lt-3.6)/1.6);
+  drawStoreShell(lt,{hideIsland:islandReady<.98});
+
+  /* 0–4.8s 小黑从下往上蹦进屏幕顶端拉扁冒充灵动岛 */
+  if(islandReady<.98){
+    var hy=lerp(248,20,islandReady), hsx=lerp(1,2.55,islandReady), hsy=lerp(1,.58,islandReady);
+    drawFace(180,hy,17.5,FACE[2],{sx:hsx,sy:hsy,sq:.32*islandReady,rot:lerp(-8,0,islandReady)});
+  } else if(lt>5.2&&lt<7.4){
+    /* 穿帮提示小气泡 */
+    rrect(232,8,108,22,8,'#FFF3CD',1,'#F59E0B',1);
+    wt('← 眨眼穿帮了',286,19,{size:9.5,wt:700,c:'#92400E'});
+  }
+
+  /* 商店头部大白卡（y=80..256） */
+  rrect(14,80,332,174,16,UI_CARD,1,UI_LINE,1);
+
+  /* 图标拼装过程（7.6s 开始往圆角框里钻） */
+  var iconX=78, iconY=144, iconSz=96;
+  if(lt<7.8){
+    rrect(iconX-48,iconY-48,96,96,22,'#F8FAFC',1,'#94A3B8',1.4);
+    wt('图标空位',iconX,iconY,{size:11,wt:600,c:'#94A3B8'});
+    var hop=Math.abs(Math.sin(lt*4.5))*4;
+    pCl(lt,68,366-hop,{sc:.68});
+    pFace(lt,0,128,366-Math.abs(Math.sin(lt*5+1))*5,{r:13.5});
+    pFace(lt,1,164,366-Math.abs(Math.sin(lt*4+2))*3,{r:13.5});
+    pFox(lt,222,366,{sc:.76,rows:cyc(lt,0,FOX_WAG)});
+    pCat(lt,290,366,{sc:.76,flip:true,rows:cyc(lt,0,CAT_TWITCH)});
+  } else {
+    var badgeP=smooth((lt-11.6)/1.2);
+    drawSixAppIcon(lt,iconX,iconY,iconSz,{noBadge:badgeP<=.02,badgePop:badgeP});
+    /* 12.8–15.2s 手指连戳三次 99+ 红点，小粉弹回来消不掉 */
+    if(lt>12.8&&lt<15.2){
+      var tapU=((lt-12.8)%.75)/.75;
+      ring(iconX+44,iconY-42,8+14*tapU,UI_BLUE,1.6,1-tapU);
+      wt('戳不掉！',iconX+44,iconY-66,{size:9.5,wt:700,c:'#D92D20'});
+    }
+  }
+
+  /* 应用标题、副标题与蓝色「获取」按钮（15.4s 滑入） */
+  var titleP=smooth((lt-15.2)/1.2);
+  if(titleP>0){
+    A=titleP;
+    wt('六小只 Pro',142,106,{size:18,wt:800,c:'#111827',al:'left'});
+    wt('全自动占地方 · 沉浸式没嘴',142,127,{size:10.8,wt:500,c:UI_SUB,al:'left'});
+    wt('宝的小店作坊 出品',142,145,{size:9.8,wt:600,c:UI_BLUE,al:'left'});
+    rrect(142,162,74,28,14,UI_BLUE,1);
+    wt('获 取',179,176,{size:12.5,wt:700,c:'#FFFFFF'});
+    wt('App 内购买',260,173,{size:8.8,wt:500,c:UI_SUB});
+    wt('（主要是松果）',260,184,{size:8.2,wt:500,c:UI_SUB});
+    A=1;
+  }
+
+  /* 四格应用指标横栏（19.4s 依次亮起：评分 / 年龄 4+ / 榜单 / 大小 12.8 GB） */
+  var metaP=smooth((lt-19.4)/1.4);
+  if(metaP>0){
+    A=metaP;
+    R(26,204,308,1,UI_LINE);
+    var cols=[
+      ['6 条评分','2.3','★★☆☆☆',58],
+      ['年龄','4+','没嘴不吵架',138],
+      ['工具榜','倒数第1','纯属凑数',218],
+      ['大小','12.8','GB (!)',298]
+    ];
+    cols.forEach(function(m,idx){
+      if(idx>0) R(m[3]-40,213,1,32,UI_LINE);
+      var warnSize=(idx===3&&lt>23.6);
+      wt(m[0],m[3],214,{size:8.5,wt:600,c:UI_SUB});
+      wt(m[1],m[3],229,{size:14,wt:800,c:warnSize?UI_RED:'#334155'});
+      wt(m[2],m[3],243,{size:8.2,wt:600,c:warnSize?UI_RED:UI_SUB});
+      if(warnSize){
+        ring(m[3],229,22+Math.sin(lt*8)*2,UI_RED,1.5,.75);
+      }
+    });
+    A=1;
+  }
+
+  /* 下半区：23.6s 前是假装正经的编辑推荐横幅，23.6s 后掀开底板露出 StashYu 塞满松果的 12.8G 大尾巴！ */
+  if(lt>=7.8&&lt<23.8){
+    rrect(14,268,332,262,16,UI_CARD,1,UI_LINE,1);
+    wt('开发者自夸摘要',32,292,{size:13,wt:700,c:'#111827',al:'left'});
+    var boasts=[
+      ['✓ 零噪音运行','六个组件均未安装嘴巴，绝不弹窗吵闹'],
+      ['✓ 极简几何美学','一扁砖 + 三正圆 + 两像素，多一格算输'],
+      ['✓ 神秘超大体积','12.8 GB 豪华资源包（请勿追问装了啥）']
+    ];
+    boasts.forEach(function(b,bi){
+      var by=326+bi*62, showB=smooth((lt-16.2-bi*2.0)/1.0);
+      if(showB>0){
+        A=showB;
+        rrect(28,by-16,304,50,10,'#F4F7FB',1,'#E2E8F0',1);
+        wt(b[0],40,by,{size:11.5,wt:700,c:'#1E293B',al:'left'});
+        wt(b[1],40,by+18,{size:10,wt:500,c:UI_SUB,al:'left'});
+        A=1;
+      }
+    });
+  } else if(lt>=23.8){
+    var lift=smooth((lt-27.6)/1.4);
+    rrect(14,268,332,262,16,'#FFFDF9',1,'#E5D5C0',1.2);
+    wt('安装包占用体积解剖（共 12.80 GB）',180,290,{size:12,wt:700,c:'#3B2520'});
+    /* 进度条对比：主程序 0.01G vs 尾巴松果 12.79G */
+    rrect(30,310,300,18,9,'#EFE7DC',1);
+    rrect(30,310,12,18,6,UI_BLUE,1);
+    rrect(40,310,290*smooth((lt-24.0)/1.5),18,9,'#D97706',1);
+    wt('核心代码 0.01 GB',34,340,{size:9.5,wt:600,c:UI_BLUE,al:'left'});
+    wt('StashYu 尾巴私藏松果 12.79 GB',326,340,{size:9.5,wt:700,c:'#B45309',al:'right'});
+
+    /* 掀开底板看到 StashYu 鼓着 fat:2 大尾巴护住一堆松果 */
+    pFox(lt,128,488,{cell:4,fat:lift>.2?2:1,reach:lift>.2?2:0,rows:cyc(lt,0,FOX_TAPTWO),eyes:lift>.4?'wink':'glanceR',blush:true});
+    CONES_XU.forEach(function(cn,ci){
+      var drop=smooth((lt-27.8-ci*.12)/.6);
+      if(drop>0) drawPinecone(232+cn[0],482+cn[1]-(1-drop)*28,cn[2]*1.15,drop);
+    });
+    if(lift>.3){
+      pCat(lt,296,492,{cell:3,flip:true,rows:cyc(lt,0,CAT_TWITCH),eyes:'glanceL'});
+      wt('（全是干货，不许删）',180,514,{size:10.5,wt:600,c:'#7C5836',a:lift});
+    }
+  }
+};
+
+/* 一 · 宣传图仅供参考（38s）：横向轮播三张离谱预览截图 */
+DRAW.yi=function(lt){
+  TD.lit=0;
+  drawStoreShell(lt,{navTitle:'六小只 Pro'});
+
+  wt('预览',24,88,{size:16,wt:800,c:'#111827',al:'left'});
+  wt('宣传图仅供参考，实物更离谱',336,89,{size:10,wt:500,c:UI_SUB,al:'right'});
+
+  /* 轮播偏移：0–12.6s 卡片0，12.6–25.6s 卡片1，25.6–38s 卡片2 */
+  var slide=smooth((lt-12.4)/1.0)+smooth((lt-25.4)/1.0);
+  var cardW=268, cardH=408, gap=18, baseX=46-slide*(cardW+gap), cardY=108;
+
+  /* --- 预览卡 1：AI 效率暴涨（Clawd 高跷柱状图被小紫麻薯压垮） --- */
+  var x1=baseX;
+  if(x1+cardW>-20&&x1<380){
+    rrect(x1,cardY,cardW,cardH,18,UI_CARD,1,UI_LINE,1.2);
+    rrect(x1+14,cardY+14,cardW-28,34,9,'#EFF6FF',1);
+    wt('宣传功能 ①：全自动业绩暴涨 300%',x1+cardW/2,cardY+31,{size:11,wt:700,c:'#1D4ED8'});
+
+    /* 坐标轴与网格线 */
+    var gx=x1+30, gy=cardY+332, gw=cardW-60;
+    for(var gi=0;gi<4;gi++) segLine([gx,gy-gi*54,gx+gw,gy-gi*54],'#E5E7EB',1);
+    segLine([gx,gy,gx+gw,gy],'#94A3B8',1.6);
+
+    var rise=smooth((lt-3.2)/2.6), crush=smooth((lt-8.2)/.55);
+    var l1=lerp(21,34,rise)*(1-.55*crush)+10*crush;
+    var l2=lerp(21,58,rise)*(1-.62*crush)+10*crush;
+    var l3=lerp(21,88,rise)*(1-.68*crush)+10*crush;
+    var l4=lerp(21,122,rise)*(1-.74*crush)+10*crush;
+
+    /* 折线箭头：压垮前朝天飙升，压垮后暴跌探底 */
+    var tipY=crush<.2?(gy-185*rise):(gy-24);
+    segLine([gx+16,gy-30,gx+68,gy-68*(1-crush*.7),gx+128,gy-115*(1-crush*.75),gx+186,tipY],crush>.4?UI_RED:UI_GREEN,2.6);
+    wt(crush>.4?'↓ -98%（已躺平）':'↑ +300%',x1+cardW-58,cardY+76,{size:11.5,wt:800,c:crush>.4?UI_RED:UI_GREEN});
+
+    /* Clawd 站在坐标轴上抻长四条腿假装柱状图 */
+    clawdAt(x1+cardW/2,gy,{
+      wide:36, legL:[l1,l2,l3,l4],
+      eyes:crush>.3?'squeeze':'up', la:crush>.3?8:-8, ra:crush>.3?8:-8
+    },.56);
+    ['Q1','Q2','Q3','Q4'].forEach(function(q,qi){
+      wt(q,x1+79+qi*36,gy+16,{size:9.5,wt:700,c:UI_SUB});
+    });
+
+    /* 8.0s 小紫困得从上头落下来，啪嗒摊成扁扁的紫麻薯饼压在 Clawd 壳顶！ */
+    if(lt>7.6){
+      var fallP=smooth((lt-7.6)/.55);
+      var shellTop=gy-(98+Math.max(l1,l2,l3,l4)-21)*.56;
+      var py=lerp(cardY+68,shellTop-6,fallP);
+      drawFace(x1+cardW/2+6,py,22,FACE[1],{
+        sx:lerp(1,1.78,crush), sy:lerp(1,.38,crush), rot:-4, bl:.88
+      });
+      if(crush>.5){
+        zzAt(lt,x1+cardW/2+42,py-14,'#7C3AED');
+        rrect(x1+44,cardY+362,cardW-88,26,8,'#FEF2F2',1,'#FCA5A5',1);
+        wt('⚠ 哄睡协处理器已率先睡着',x1+cardW/2,cardY+375,{size:9.8,wt:700,c:UI_RED});
+      }
+    }
+  }
+
+  /* --- 预览卡 2：毫秒级精准搜索（FetchMo 拉成液态长猫条叼走加载转圈） --- */
+  var x2=baseX+(cardW+gap);
+  if(x2+cardW>-20&&x2<380){
+    rrect(x2,cardY,cardW,cardH,18,UI_CARD,1,UI_LINE,1.2);
+    rrect(x2+14,cardY+14,cardW-28,34,9,'#F0FDF4',1);
+    wt('宣传功能 ②：毫秒级智能精准检索',x2+cardW/2,cardY+31,{size:11,wt:700,c:'#15803D'});
+
+    /* 搜索框 */
+    rrect(x2+18,cardY+64,cardW-36,34,10,'#F1F5F9',1,'#CBD5E1',1);
+    wt('🔍 帮我找一下车钥匙',x2+30,cardY+81,{size:11,wt:600,c:'#334155',al:'left'});
+
+    /* 左下角明明摆着一把金灿灿的钥匙（FetchMo 完全无视） */
+    var kx=x2+62, ky=cardY+276;
+    rrect(kx-28,ky-22,56,48,10,'#FEF9C3',1,'#FDE047',1);
+    ring(kx-6,ky-2,7,'#CA8A04',2.4); segLine([kx+1,ky-2,kx+16,ky-2,kx+16,ky+5],'#CA8A04',2.4);
+    wt('钥匙在这儿',kx,ky+36,{size:9,wt:600,c:UI_SUB});
+
+    /* 加载转圈图标：18.6s 前在框中央转，18.6s 后被液态长猫 FetchMo 一口叼走！ */
+    var stealP=smooth((lt-18.8)/1.8), stretchP=smooth((lt-16.6)/1.6)*(1-smooth((lt-20.8)/1.2));
+    var sxCells=Math.round(stretchP*11);
+    var catX=x2+lerp(68,186,smooth((lt-16.8)/1.6))-stealP*88;
+    var spinX=stealP<.05?(x2+202):(catX+34), spinY=stealP<.05?(cardY+188):(cardY+192);
+
+    rrect(x2+152,cardY+148,96,80,12,'#F8FAFC',1,'#E2E8F0',1);
+    if(stealP>.25){
+      wt('加载图标失踪',x2+200,cardY+188,{size:9.2,wt:700,c:UI_RED});
+    }
+    drawSpinner(spinX,spinY,14,lt*7,UI_BLUE);
+
+    /* FetchMo：先抖尾巴尖，再拉长 11 格扑过去叼住转圈！ */
+    pCat(lt,catX,cardY+222,{
+      cell:3, flip:false, stretchX:sxCells,
+      rows:stealP>.2?CAT_UP:cyc(lt,0,CAT_TWITCH),
+      eyes:stealP>.2?'happy':'glanceR', blush:stealP>.2
+    });
+
+    if(lt>21.2){
+      rrect(x2+24,cardY+352,cardW-48,34,8,'#FFF7ED',1,'#FDBA74',1);
+      wt('检索结果：0 把钥匙，1 个转圈菊花',x2+cardW/2,cardY+369,{size:9.8,wt:700,c:'#C2410C'});
+    }
+  }
+
+  /* --- 预览卡 3：原生深色模式（纯黑 #000000 开关一开，小黑原地隐身） --- */
+  var x3=baseX+2*(cardW+gap);
+  if(x3+cardW>-20&&x3<380){
+    var isDark=lt>28.6;
+    rrect(x3,cardY,cardW,cardH,18,isDark?'#000000':UI_CARD,1,isDark?'#334155':UI_LINE,1.4);
+    rrect(x3+14,cardY+14,cardW-28,34,9,isDark?'#111827':'#F3E8FF',1);
+    wt('宣传功能 ③：OLED 纯黑深色模式',x3+cardW/2,cardY+31,{size:11,wt:700,c:isDark?'#E2E8F0':'#6B21A8'});
+
+    /* 顶部深色模式拨动开关 */
+    var swP=smooth((lt-28.2)/.45);
+    wt(isDark?'深色模式：已开启 (#000000)':'浅色模式：预览中',x3+24,cardY+74,{size:10.5,wt:600,c:isDark?'#CBD5E1':'#334155',al:'left'});
+    rrect(x3+cardW-66,cardY+63,44,22,11,mixH('#CBD5E1',UI_GREEN,swP),1);
+    dot(x3+cardW-55+swP*22,cardY+74,9,'#FFFFFF');
+
+    /* 34.0s 飘过一条亮白色通知横幅，刚好垫在小黑背后，让小黑挖空的两道斜缝漏出白光！ */
+    if(isDark&&lt>33.8){
+      var barX=x3+20+((lt-33.8)*52)%(cardW-70);
+      rrect(barX,cardY+188,84,28,8,'#FFFFFF',.95);
+    }
+
+    /* 左边小粉一直醒目，右边小黑（#000000，无白边 ring:null）在纯黑底上 100% 隐身！ */
+    pFace(lt,0,x3+82,cardY+236,{r:26,ring:null});
+    drawFace(x3+186,cardY+210,26,FACE[2],{rot:idleRot(lt,2),bl:blinkOn(lt,3.2,.5)?1:0,ring:null});
+
+    wt('小粉 (正常)',x3+82,cardY+262,{size:10,wt:600,c:isDark?'#94A3B8':'#475569'});
+    wt(isDark?'小黑 (人呢？！)':'小黑 (最圆)',x3+186,cardY+262,{size:10,wt:700,c:isDark?UI_RED:'#475569'});
+    if(isDark&&lt<34.0){
+      wt('？',x3+186,cardY+168,{size:20,wt:800,c:UI_RED});
+    }
+    if(isDark){
+      rrect(x3+22,cardY+346,cardW-44,40,9,'#161B26',1,'#334155',1);
+      wt('已知问题：纯黑组件天黑后无法定位',x3+cardW/2,cardY+360,{size:9.6,wt:600,c:'#E2E8F0'});
+      wt('找回办法：等背后飘过白条看眼缝',x3+cardW/2,cardY+376,{size:9.2,wt:500,c:'#94A3B8'});
+    }
+  }
+
+  /* 轮播页码小圆点 */
+  var curIdx=lt<12.6?0:(lt<25.6?1:2);
+  for(var pi=0;pi<3;pi++) dot(166+pi*14,532,3.5,pi===curIdx?UI_BLUE:'#CBD5E1');
+};
+
+/* 二 · 负优化日志（40s）：新功能 版本 6.0.4 四大离谱补丁现场演示 */
+DRAW.er=function(lt){
+  TD.lit=0;
+  drawStoreShell(lt,{navTitle:'版本历史'});
+
+  /* 顶部更新卡片头 */
+  rrect(14,78,332,64,14,UI_CARD,1,UI_LINE,1);
+  wt('新功能',28,98,{size:15.5,wt:800,c:'#111827',al:'left'});
+  wt('版本 6.0.4',28,121,{size:11,wt:600,c:UI_SUB,al:'left'});
+  wt('3 分钟前硬着头皮发布',332,121,{size:10.5,wt:500,c:UI_SUB,al:'right'});
+  rrect(264,88,68,20,10,'#FEF2F2',1);
+  wt('负优化警告',298,98,{size:9.2,wt:700,c:UI_RED});
+
+  /* 主演示舞台卡（y=152..534） */
+  rrect(14,152,332,382,16,UI_CARD,1,UI_LINE,1);
+
+  if(lt<8.4){
+    /* 补丁 1：v2.1.4 Clawd 内八站姿重构 */
+    var inw=lt>4.4;
+    rrect(28,168,304,34,9,'#EFF6FF',1);
+    wt('补丁 v2.1.4：重构主程序底盘引脚间距',180,185,{size:11,wt:700,c:'#1D4ED8'});
+
+    /* 像素标尺与 Clawd 站姿切换 */
+    segLine([66,376,294,376],'#94A3B8',1.4);
+    for(var rx=70;rx<=290;rx+=20) segLine([rx,376,rx,383],'#94A3B8',1);
+    clawdAt(180,375,{inward:inw,eyes:inw?'down':'bar',blush:inw?.45:0},.72);
+    wt(inw?'当前：DLC·内八站姿 (x: 65,89,131,155)':'旧版：本体踩角站姿 (x: 44,68,152,176)',180,402,{size:10,wt:700,c:inw?UI_BLUE:'#475569'});
+
+    /* 跑分对比条 */
+    rrect(36,426,288,82,12,'#F8FAFC',1,'#E2E8F0',1);
+    wt('运行速度提升：0.0%',52,450,{size:11,wt:600,c:'#475569',al:'left'});
+    rrect(186,444,116,12,6,'#E2E8F0',1);
+    wt('看上去心虚程度：+'+(inw?'100%':'0%'),52,482,{size:11,wt:700,c:inw?UI_RED:'#475569',al:'left'});
+    rrect(186,476,116,12,6,'#E2E8F0',1);
+    if(inw) rrect(186,476,116*smooth((lt-4.4)/.8),12,6,UI_RED,1);
+
+  } else if(lt<17.0){
+    /* 补丁 2：v3.5.0 丝滑 ease 过渡卡在半格糊掉 vs 回滚 steps() 蹦迪 */
+    var rollback=lt>12.8;
+    rrect(28,168,304,34,9,rollback?'#F0FDF4':'#FEF2F2',1);
+    wt(rollback?'补丁 v3.5.1：已紧急回滚为 steps() 方格步':'补丁 v3.5.0：强行开启 ease 平滑过渡动画',180,185,{size:10.8,wt:700,c:rollback?'#15803D':UI_RED});
+
+    /* 像素网格背景 */
+    for(var gx2=44;gx2<=316;gx2+=24) segLine([gx2,226,gx2,386],'#E2E8F0',1);
+    for(var gy2=226;gy2<=386;gy2+=24) segLine([44,gy2,316,gy2],'#E2E8F0',1);
+
+    if(!rollback){
+      /* 卡在半格像素重影模糊报警！ */
+      var cxEase=110+Math.sin(lt*2.3)*55.5;
+      clawdAt(cxEase-3.5,362,{alpha:.35,eyes:'squeeze'},.58);
+      clawdAt(cxEase+3.5,362,{alpha:.35,eyes:'squeeze'},.58);
+      clawdAt(cxEase,362,{eyes:'squeeze'},.58);
+      rrect(68,408,224,54,10,'#FEF2F2',1,'#FCA5A5',1.2);
+      wt('⚠ 致命错误：停在 0.5 格像素上糊掉了！',180,426,{size:10.2,wt:700,c:UI_RED});
+      wt('造型宪法第59行正在疯狂报警',180,446,{size:9.5,wt:500,c:'#991B1B'});
+    } else {
+      /* 回滚成干脆利落的 steps() 跳格子蹦迪 */
+      var stepSlot=Math.floor((lt-12.8)*4)%5;
+      var cxStep=84+stepSlot*48, hopStep=(stepSlot%2)*18;
+      clawdAt(cxStep,366-hopStep,{eyes:'smile',la:-12*(stepSlot%2),ra:-12*((stepSlot+1)%2)},.58);
+      pFace(lt,0,92,458-(stepSlot%2)*10,{r:15});
+      pFace(lt,1,268,458-((stepSlot+1)%2)*10,{r:15});
+      wt('✓ 严守 steps() 跳格：一卡一顿，原汁原味',180,492,{size:10.5,wt:700,c:'#15803D'});
+    }
+
+  } else if(lt<26.0){
+    /* 补丁 3：v4.8.0 抗锯齿圆角滤镜惨遭狐猫拍飞 */
+    rrect(28,168,304,34,9,'#FFF7ED',1);
+    wt('补丁 v4.8.0：撤回「一键圆角美颜」滤镜',180,185,{size:11,wt:700,c:'#C2410C'});
+
+    var swat=smooth((lt-21.4)/.5);
+    /* 圆角滤镜魔棒被拍飞出去 */
+    var filterX=lerp(180,395,swat), filterY=lerp(268,190,swat);
+    if(swat<.98){
+      rrect(filterX-54,filterY-18,108,36,18,'#EDE9FE',1-swat*.5,'#8B5CF6',1.5);
+      wt('✨ 圆角磨皮滤镜',filterX,filterY,{size:10,wt:700,c:'#6D28D9',a:1-swat*.5});
+    }
+
+    pFox(lt,116,386,{cell:4,rows:swat>.1?FOX_OUT:FOX.rows,eyes:swat>.2?'squeeze':'glanceU'});
+    pCat(lt,248,386,{cell:4,flip:true,rows:swat>.1?CAT_UP:CAT.rows,eyes:swat>.2?'squeeze':'glanceL'});
+
+    rrect(42,418,276,68,12,'#F8FAFC',1,'#CBD5E1',1.2);
+    wt('20 × 13 纯血方格像素 · 严禁修圆边角',180,440,{size:10.8,wt:800,c:'#1E293B'});
+    wt('（美工已被罚款两颗松果并调岗去扫地）',180,464,{size:9.8,wt:500,c:UI_SUB});
+
+  } else {
+    /* 补丁 4：v6.0.4 点「清理缓存」，StashYu 尾巴鼓胖三圈把按钮直接挤出屏幕！ */
+    rrect(28,168,304,34,9,'#F0F9FF',1);
+    wt('最新 v6.0.4：彻底根治「清理缓存」闪退问题',180,185,{size:10.6,wt:700,c:'#0369A1'});
+
+    var clickP=smooth((lt-29.8)/.35);
+    var fatStage=lt<30.2?0:(lt<31.2?1:(lt<32.2?2:3));
+    var shove=smooth((lt-31.4)/2.0);
+
+    /* 被挤出屏幕右边缘的「清理缓存」按钮 */
+    var btnX=214+shove*185;
+    if(btnX<380){
+      rrect(btnX-58,318,116,42,21,clickP>.5&&fatStage===0?'#15803D':UI_GREEN,1);
+      wt('清理尾巴缓存',btnX,339,{size:11.5,wt:700,c:'#FFFFFF'});
+      if(lt>28.8&&lt<30.4){
+        ring(btnX,339,10+clickP*18,UI_GREEN,2,1-clickP);
+      }
+    }
+
+    /* StashYu 本体坐镇左边，大尾巴 fat:0->3 一圈圈膨胀霸占全卡！ */
+    pFox(lt,96+fatStage*6,396,{
+      cell:4+Math.min(1,fatStage), fat:fatStage, reach:fatStage*2,
+      rows:fatStage>0?FOX_OUT:FOX.rows,
+      eyes:fatStage>=3?'happy':(fatStage>0?'squeeze':'normal'), blush:fatStage>=3
+    });
+
+    var gbVal=(12.8+fatStage*1.2).toFixed(1);
+    rrect(34,436,292,68,12,'#FFFBEB',1,'#FDE68A',1.2);
+    wt('当前尾巴体积：'+gbVal+' GB',180,458,{size:12,wt:800,c:'#B45309'});
+    wt(shove>.8?'✓ 清理按钮已被挤出屏幕，再也不会闪退了！':'点击清理中… 正在把松果往更深处塞',180,482,{size:10,wt:600,c:shove>.8?'#15803D':'#92400E'});
+  }
+};
+
+/* 三 · 评论区翻车（42s）：FetchMo 涂黄漆掉回 2.3 分、眼洞透花壁纸、露耳朵五星水军、隐私与零元内购 */
+DRAW.san=function(lt){
+  TD.lit=0;
+  drawStoreShell(lt,{navTitle:'评分及评论'});
+
+  /* 顶部总评大字区（y=78..164） */
+  rrect(14,78,332,84,14,UI_CARD,1,UI_LINE,1);
+  var dropStar=smooth((lt-4.4)/.65);
+  var scoreTxt=dropStar<.3?'5.0':(dropStar<.7?'3.6':'2.3');
+  wt(scoreTxt,58,116,{size:34,wt:800,c:dropStar>.5?UI_RED:'#111827'});
+  wt('满分 5 分',58,144,{size:9.5,wt:600,c:UI_SUB});
+
+  /* 五颗大星：4.4s 后第 3、4、5 颗星上的假黄漆啪嗒往下掉！ */
+  for(var si=0;si<5;si++){
+    var sx=128+si*26, sy=108;
+    drawStar(sx,sy,9.5,si<2?UI_STAR:'#D5DCE6',1);
+    if(si>=2&&dropStar<1){
+      var fallY=sy+dropStar*46*(1+(si-2)*.25);
+      drawStar(sx,fallY,9.5,UI_STAR,1-dropStar*.85);
+    }
+  }
+  wt(dropStar>.5?'共 6 条评分（4 条来自店内同一台路由器）':'正在努力控评中…',218,142,{size:9.2,wt:500,c:UI_SUB});
+
+  /* 0–8.4s FetchMo 踮脚站在评分卡右上角拿竖尾巴刷黄漆 */
+  if(lt<8.6){
+    pCat(lt,298,108,{cell:3,flip:true,rows:CAT_UP,eyes:dropStar>.4?'blank':'happy'});
+  }
+
+  /* 下半区评论卡片切换 */
+  if(lt<17.2){
+    /* 差评卡 1：一星投诉小脸蛋眼珠是抠漏的两个洞，现场演示彩虹壁纸从眼缝漏出来！ */
+    rrect(14,174,332,358,16,UI_CARD,1,UI_LINE,1);
+    drawStars(34,198,1,5,5.5,13);
+    wt('冤大头机主 · 刚刚',326,198,{size:9.5,wt:500,c:UI_SUB,al:'right'});
+    wt('眼睛居然是抠漏的两个窟窿！',30,222,{size:13,wt:800,c:'#111827',al:'left'});
+    wt('根本没渲染眼珠，换张花壁纸全从斜缝往外漏！',30,242,{size:10.2,wt:500,c:'#475569',al:'left'});
+
+    /* 现场壁纸透洞实验框 */
+    rrect(28,260,304,162,12,'#F8FAFC',1,'#CBD5E1',1);
+    /* 背后滚动的彩色条纹壁纸：透过小粉小紫的 evenodd 挖空眼缝清晰可见！ */
+    var stripeOff=(lt*48)%60;
+    var colsW=['#38BDF8','#FACC15','#4ADE80','#FB923C','#2DD4BF','#818CF8'];
+    for(var wi=0;wi<8;wi++){
+      var wx=34+((wi*42+stripeOff)%292);
+      R(wx,274,28,118,colsW[wi%colsW.length],.92);
+    }
+    pFace(lt,0,124,372,{r:36,rot:-5,bl:0,ring:'#FFFFFF'});
+    pFace(lt,1,236,372,{r:36,rot:-5,bl:0,ring:'#FFFFFF'});
+    wt('↑ 仔细看斜缝：壁纸条纹正在眼洞里跑',180,408,{size:9.5,wt:700,c:'#1E293B'});
+
+    /* 12.8s 开发者冷酷回复弹出 */
+    var repP=smooth((lt-12.8)/.6);
+    if(repP>0){
+      A=repP;
+      rrect(28,434,304,82,10,'#F1F5F9',1,'#CBD5E1',1);
+      wt('开发者回复',42,454,{size:10.5,wt:800,c:'#0F172A',al:'left'});
+      wt('抠洞用 evenodd 零显存开销，嫌花请换纯白壁纸。',42,476,{size:9.8,wt:500,c:'#334155',al:'left'});
+      pCl(lt,302,508,{sc:.42,eyes:'bar'});
+      A=1;
+    }
+
+  } else if(lt<30.6){
+    /* 好评卡 2：StashYu 躲在卡片后头露着红尖耳朵和大白尖尾巴匿名刷五星！ */
+    var slip=smooth((lt-26.2)/.7)*42; /* 26.2s 卡片往下滑落抓包！ */
+    var cardTop=260+slip;
+
+    /* 躲在评论卡后面的 StashYu 本体（尖耳朵露出卡顶 y=244..260，白尖大尾巴甩出卡右 x=276..297） */
+    pFox(lt,242,304,{
+      cell:5, rows:cyc(lt,0,FOX_WAG),
+      eyes:slip>15?'blank':'wink', blush:true
+    });
+
+    /* 挡在前面的五星水军卡片 */
+    rrect(18,cardTop,258,184,16,'#FFFDF7',1,'#F59E0B',1.5);
+    drawStars(36,cardTop+24,5,5,5.2,12.5);
+    wt('ID：热心网友_绝非狐狸',264,cardTop+24,{size:8.8,wt:700,c:'#B45309',al:'right'});
+    wt('年度神作！建议开通松果月卡！',32,cardTop+52,{size:12,wt:800,c:'#111827',al:'left'});
+    wt('12.8G 体积非常良心！火红组件一看就靠谱，',32,cardTop+76,{size:9.6,wt:500,c:'#334155',al:'left'});
+    wt('强烈呼吁给大尾巴扩容到 64G 装松果！！',32,cardTop+96,{size:9.6,wt:500,c:'#334155',al:'left'});
+
+    /* 抓包红圈标注耳朵与尾巴 */
+    if(lt>21.8){
+      ring(230,254,36,UI_RED,1.8,.88);
+      wt('谁的尖耳朵？！',132,232,{size:10.5,wt:800,c:UI_RED});
+    }
+    if(lt>25.8){
+      rrect(36,496,288,30,9,'#FEF2F2',1,'#FCA5A5',1);
+      wt('🚨 系统提示：该五星好评发自一条狐狸尾巴',180,511,{size:10,wt:700,c:UI_RED});
+    }
+
+  } else {
+    /* 30.6–42s：App 隐私声明 + 零元内购项目表 */
+    rrect(14,174,332,162,16,UI_CARD,1,UI_LINE,1);
+    wt('App 隐私',28,198,{size:14,wt:800,c:'#111827',al:'left'});
+    wt('开发者表示懒得收集任何数据',330,198,{size:9.8,wt:500,c:UI_SUB,al:'right'});
+    var privs=[
+      ['🎤 麦克风权限：未申请','全员没长嘴，既不偷听也绝不回嘴'],
+      ['📍 定位权限：仅限桌角','除了小粉乱滚，其余五个懒得挪窝']
+    ];
+    privs.forEach(function(pr,pi){
+      var py=232+pi*50;
+      rrect(28,py-14,304,42,9,'#F8FAFC',1,'#E2E8F0',1);
+      wt(pr[0],40,py,{size:10.8,wt:700,c:'#1E293B',al:'left'});
+      wt(pr[1],40,py+16,{size:9.5,wt:500,c:UI_SUB,al:'left'});
+    });
+
+    /* App 内购买项目 */
+    rrect(14,348,332,184,16,UI_CARD,1,UI_LINE,1);
+    wt('App 内购买项目',28,372,{size:14,wt:800,c:'#111827',al:'left'});
+    var iaps=[
+      ['1. 豪华松果扩容包','需手写夸奖大尾巴','¥0.00'],
+      ['2. 皇家小鱼干加速包','充完猫照样不理你','¥0.00'],
+      ['3. 哄睡叫醒服务','紫球睡醒了再说','暂无库存']
+    ];
+    iaps.forEach(function(ip,ii){
+      var iy=404+ii*38;
+      if(ii>0) R(28,iy-18,304,1,UI_LINE);
+      wt(ip[0],32,iy-3,{size:10.6,wt:700,c:'#1E293B',al:'left'});
+      wt(ip[1],32,iy+12,{size:9.2,wt:500,c:UI_SUB,al:'left'});
+      rrect(268,iy-10,62,22,11,'#EFF6FF',1);
+      wt(ip[2],299,iy+1,{size:9.5,wt:700,c:UI_BLUE});
+    });
+    pCat(lt,232,524,{cell:2,flip:true,rows:CAT.rows,eyes:'asleep'});
+  }
+};
+
+/* 四 · 卡在百分之九十九（36s）：手欠点获取 -> 刷脸缺下巴扁钳拍过 -> 全员变形硬塞桌面小图标卡在 99% */
+DRAW.si=function(lt){
+  if(lt<17.2){
+    TD.lit=0;
+    drawStoreShell(lt,{navTitle:'六小只 Pro'});
+
+    /* 顶部应用条与被点下的「获取」按钮 */
+    rrect(14,80,332,96,16,UI_CARD,1,UI_LINE,1);
+    drawSixAppIcon(lt,62,128,68,{});
+    wt('六小只 Pro',110,108,{size:15,wt:800,c:'#111827',al:'left'});
+    wt('评分 2.3 · 12.8 GB 纯占地方',110,128,{size:10,wt:600,c:UI_RED,al:'left'});
+
+    var tapped=lt>1.4;
+    rrect(256,112,74,30,15,tapped?'#E2E8F0':UI_BLUE,1);
+    if(!tapped){
+      wt('获 取',293,127,{size:12.5,wt:700,c:'#FFFFFF'});
+      var rp=(lt%1.4)/1.4;
+      ring(293,127,12+22*rp,UI_BLUE,2.2,1-rp);
+    } else {
+      drawSpinner(293,127,9,lt*8,UI_BLUE);
+    }
+
+    if(lt<8.4){
+      /* 1.4–8.4s：六只集体呆住看着被点下的按钮 */
+      rrect(14,190,332,340,16,UI_CARD,1,UI_LINE,1);
+      wt('？！真有人点下载啊？！',180,224,{size:14,wt:800,c:'#1E293B'});
+      pFox(lt,74,376,{cell:4,eyes:'blank'});
+      pCl(lt,180,376,{sc:.76,eyes:'up',la:-10,ra:-10});
+      pCat(lt,288,376,{cell:4,flip:true,eyes:'blank'});
+      pFace(lt,0,106,468,{r:18,rot:0,bl:0});
+      pFace(lt,1,180,468,{r:18,rot:0,bl:0});
+      wt('（连灵动岛上的小黑都吓得探出了半截）',180,504,{size:10,wt:600,c:UI_SUB});
+    } else {
+      /* 8.4–17.2s：底部弹出刷脸验证框 Face ID 扫不出 Clawd 的下巴和嘴！ */
+      var stampClaw=smooth((lt-14.2)/.4);
+      rrect(14,190,332,342,20,'#FFFFFF',1,'#CBD5E1',1.5);
+      wt('App Store 安装验证',180,216,{size:13,wt:800,c:'#111827'});
+
+      /* 绿色取景框扫描 Clawd 扁砖脸 */
+      var bx0=106, by0=238, bw=148, bh=148;
+      var frameC=lt<12.6?UI_GREEN:(stampClaw>.5?UI_BLUE:UI_RED);
+      [[bx0,by0,1,1],[bx0+bw,by0,-1,1],[bx0,by0+bh,1,-1],[bx0+bw,by0+bh,-1,-1]].forEach(function(cn){
+        segLine([cn[0],cn[1]+cn[3]*22,cn[0],cn[1],cn[0]+cn[2]*22,cn[1]],frameC,3);
+      });
+      clawdAt(180,368,{
+        eyes:lt<12.6?'bar':(stampClaw>.3?'smile':'squeeze'),
+        ra:stampClaw>.1?-26:0, reachR:stampClaw*24
+      },.58);
+      if(lt<12.6){
+        var scanY=by0+14+((lt-8.4)*95)%(bh-28);
+        segLine([bx0+8,scanY,bx0+bw-8,scanY],UI_GREEN,2,.85);
+      }
+
+      /* 扁钳强行盖章纹 */
+      if(stampClaw>.3){
+        rrect(198,284,84,32,6,'#EFF6FF',.95,UI_BLUE,1.8);
+        wt('扁钳按印通过',240,300,{size:10,wt:800,c:UI_BLUE});
+      }
+
+      rrect(28,404,304,108,12,lt<12.6?'#F0FDF4':(stampClaw>.4?'#EFF6FF':'#FEF2F2'),1);
+      if(lt<12.6){
+        wt('正在扫描开发者面部特征…',180,444,{size:11.5,wt:700,c:'#15803D'});
+        wt('请张嘴或点一下下巴',180,468,{size:10.5,wt:500,c:UI_SUB});
+      } else if(stampClaw<=.4){
+        wt('❌ 刷脸失败：未检测到嘴巴、下巴与脖子！',180,442,{size:11,wt:800,c:UI_RED});
+        wt('检测到一块 147×98 的纯平橙色方砖',180,468,{size:10,wt:600,c:'#991B1B'});
+      } else {
+        wt('✓ 已改用铁皮扁钳强行糊弄过关！',180,444,{size:11.5,wt:800,c:UI_BLUE});
+        wt('准备在主屏幕强行解压 12.8 GB…',180,470,{size:10,wt:600,c:'#1E40AF'});
+      }
+    }
+
+  } else {
+    /* 17.2–36s：切到手机主屏幕壁纸，小黑也从灵动岛跳下来，六只变形硬塞进桌面图标，卡死在 99%！ */
+    TD.lit=.65;
+    var hsT=lt-17.2;
+    var blackJump=smooth((hsT-4.4)/1.0);
+    drawStoreShell(lt,{dark:true,noNav:true,hideIsland:blackJump>.3});
+    vgrad(38,548,[[0,'#172554'],[.55,'#1E3A8A'],[1,'#312E81']]);
+
+    /* 周围四个无辜的正常桌面小图标做陪衬 */
+    [['日历',64,116,'#F8FAFC','#1E293B'],['备忘录',142,116,'#FEF3C7','#92400E'],['天气',218,116,'#38BDF8','#FFFFFF'],['设置',296,116,'#64748B','#FFFFFF']].forEach(function(app){
+      rrect(app[1]-24,app[2]-24,48,48,11,app[3],.88);
+      wt(app[0],app[1],app[2]+36,{size:9.5,wt:600,c:'#E2E8F0'});
+    });
+
+    /* 进度百分比：一路飙到 99% 卡死，图标被大尾巴撑得狂抖鼓包！ */
+    var pct=hsT<3?Math.floor(lerp(8,45,hsT/3)):(hsT<8?Math.floor(lerp(45,88,(hsT-3)/5)):(hsT<12.5?Math.floor(lerp(88,99,(hsT-8)/4.5)):99));
+    var stuck=hsT>=12.5;
+    var shake=stuck?((Math.floor(lt*24)%2?1:-1)*3.6):0;
+    var bulge=smooth((hsT-10.5)/4.0)*18;
+
+    var ix=180+shake, iy=332, isz=148+bulge;
+    /* 被撑变形的胖枕头图标框 */
+    rrect(ix-isz/2,iy-isz/2,isz,isz,32+bulge*.5,'#E0F2FE',.96,stuck?'#FCA5A5':'#93C5FD',2.4);
+
+    /* 1. Clawd 压成垫底扁方砖（hsT > 2.2） */
+    var inCl=smooth((hsT-1.8)/1.2);
+    clawdAt(ix,lerp(510,iy+isz/2-10,inCl),{
+      sx:lerp(.8,1.34,inCl), sy:lerp(1,.58,inCl),
+      eyes:stuck?'squeeze':'bar', la:6, ra:6
+    },.46);
+
+    /* 2. 小粉、小紫、小黑挤成三颗扁汤圆叠在二层（小黑从 y=20 灵动岛一路跳进图标！） */
+    var inFc=smooth((hsT-4.4)/1.3);
+    drawFace(lerp(72,ix-38,inFc),lerp(492,iy+8,inFc),20,FACE[0],{sx:1.25,sy:.76,rot:-4});
+    drawFace(lerp(288,ix,inFc),lerp(492,iy+10,inFc),20,FACE[1],{sx:1.25,sy:.76,rot:3});
+    if(blackJump>0){
+      drawFace(lerp(180,ix+38,blackJump),lerp(20,iy+8,blackJump),20,FACE[2],{sx:lerp(2.2,1.25,blackJump),sy:lerp(.6,.76,blackJump),ring:'#FFFFFF'});
+    }
+
+    /* 3. FetchMo 化成液态猫汤灌进上层缝隙（hsT > 8.2） */
+    var inCat=smooth((hsT-8.0)/1.3);
+    if(inCat>0){
+      pCat(lt,ix-6,lerp(160,iy-16,inCat),{
+        cell:3, stretchX:7, rows:CAT.rows, eyes:stuck?'squeeze':'happy'
+      });
+    }
+
+    /* 4. StashYu 一头扎进图标，可 fat:3 大胖尾巴死死卡在圆角框外头塞不进去！ */
+    var inFox=smooth((hsT-9.8)/1.4);
+    if(inFox>0){
+      pFox(lt,lerp(306,ix+36,inFox),lerp(470,iy-12,inFox),{
+        cell:4, fat:3, reach:3, rows:FOX_OUT, eyes:'squeeze'
+      });
+    }
+
+    /* 半透明安装进度扇形遮罩与 99% 报警 */
+    ring(ix,iy,isz*.36,'rgba(15,23,42,.32)',6);
+    wt('正在安装… '+pct+'%',180,iy+isz/2+24,{size:12.5,wt:800,c:stuck?'#FCA5A5':'#F8FAFC'});
+    if(stuck){
+      rrect(48,476,264,34,10,'#7F1D1D',.94,'#FCA5A5',1.2);
+      wt('⚠ 警告：12.8G 尾巴卡在图标框外，即将撑爆！',180,493,{size:10,wt:700,c:'#FEF2F2'});
+    }
+  }
+};
+
+/* 尾 · 自己点了算了（34s）：嘭地炸松果 -> 全员挂减号狂抖 -> 崩溃弹窗 -> Clawd 伸长扁钳自己点「算了」 -> 收摊午休 */
+var BLAST_CONES=(function(){
+  var r=rng(2026), a=[];
+  for(var i=0;i<18;i++) a.push([(r()-.5)*310, -60-r()*210, .85+r()*.55, (r()-.5)*6]);
+  return a;
+})();
+DRAW.wei=function(lt){
+  if(lt<21.2){
+    TD.lit=.65;
+    drawStoreShell(lt,{dark:true,noNav:true,hideIsland:true});
+    vgrad(38,548,[[0,'#172554'],[.55,'#1E3A8A'],[1,'#312E81']]);
+
+    /* 0–3.8s 松果漫天炸开特效！ */
+    if(lt<4.2){
+      var bp=clamp(lt/3.4);
+      if(lt<.55) glowAt(180,280,160*(1-lt),'#FDE68A',.85*(1-lt/.55));
+      BLAST_CONES.forEach(function(bc){
+        var cx=180+bc[0]*bp, cy=280+bc[1]*bp+260*bp*bp;
+        if(cy<540) drawPinecone(cx,cy,bc[2],1-bp*.5);
+      });
+    }
+
+    /* 六只挂着左上角「(-)」卸载角标，按 iOS 卸载模式齐刷刷左右狂抖！ */
+    var tapDone=lt>18.6;
+    var jig=tapDone?0:((Math.floor(lt*16)%2?1:-1)*5);
+    var slots=[
+      ['cl',92,166],['f0',180,166],['f1',268,166],
+      ['f2',92,456],['fox',180,456],['cat',268,456]
+    ];
+    slots.forEach(function(sl){
+      var sx=sl[1], sy=sl[2];
+      rrect(sx-34,sy-42,68,68,15,'rgba(255,255,255,.14)',1,'rgba(255,255,255,.28)',1);
+      if(sl[0]==='cl'){
+        /* 17.0s Clawd 从左上角图标里把右钳一路抻长伸向屏幕中央弹窗右下角的「算了」按钮！ */
+        clawdAt(sx,sy+18,{rot:jig,eyes:tapDone?'smile':'bar',la:0,ra:0},.34);
+      } else if(sl[0]==='f0'){
+        pFace(lt,0,sx,sy+12,{r:19,rot:jig-6});
+      } else if(sl[0]==='f1'){
+        pFace(lt,1,sx,sy+12,{r:19,rot:jig-6,bl:.65});
+      } else if(sl[0]==='f2'){
+        pFace(lt,2,sx,sy+12,{r:19,rot:jig-6,ring:'#FFFFFF'});
+      } else if(sl[0]==='fox'){
+        pFox(lt,sx-4,sy+18,{cell:2,rows:FOX_TAP,eyes:'blank'});
+      } else if(sl[0]==='cat'){
+        pCat(lt,sx+4,sy+18,{cell:2,flip:true,rows:CAT_STR,eyes:'blank'});
+      }
+      drawMinusBadge(sx-30+jig*.4,sy-38,.92);
+    });
+
+    /* 8.2–20.8s：屏幕正中弹出系统崩溃警告框，Clawd 自己伸长扁钳点下「算了」！ */
+    var popA=smooth((lt-8.2)/.45)*(1-smooth((lt-19.6)/.5));
+    if(popA>0){
+      A=popA;
+      var mx=42, my=214, mw=276, mh=176;
+      rrect(mx,my,mw,mh,18,'#F8FAFC',.97,'#CBD5E1',1.4);
+      wt('「六小只 Pro」打不开',180,my+32,{size:14.5,wt:800,c:'#0F172A'});
+      wt('安装包内含一扁砖、三漏洞圆球、',180,my+60,{size:10.5,wt:500,c:'#334155'});
+      wt('一条长猫及超标松果，内存已被尾巴占满，',180,my+78,{size:10.5,wt:500,c:'#334155'});
+      wt('且开发者没嘴解释。',180,my+96,{size:10.5,wt:600,c:'#334155'});
+
+      R(mx,my+126,mw,1,'#CBD5E1');
+      R(180,my+126,1,50,'#CBD5E1');
+      var btnPressed=lt>18.0&&lt<19.4;
+      if(btnPressed) rrect(181,my+127,mw/2-1,48,14,'#DBEAFE',1);
+      wt('重试（没用）',mx+mw*.25,my+151,{size:12,wt:500,c:'#94A3B8'});
+      wt('算 了',mx+mw*.75,my+151,{size:13,wt:800,c:UI_BLUE});
+
+      /* 17.0–19.4s Clawd 亲自把橙色扁钳绕过弹窗外沿抻得老长，精准戳在「算了」按钮上！ */
+      var reachP=smooth((lt-17.0)/.9)*(1-smooth((lt-19.1)/.4));
+      if(reachP>0){
+        var p1=clamp(reachP*3), p2=clamp(reachP*3-1), p3=clamp(reachP*3-2);
+        R(20,162,42,9,CL_C);
+        if(p1>0) R(20,162,9,lerp(0,244,p1),CL_C);
+        if(p2>0) R(20,397,lerp(0,234,p2),9,CL_C);
+        if(p3>0) R(245,lerp(406,my+154,p3),10,lerp(0,406-(my+154),p3),CL_C);
+        if(btnPressed){
+          ring(mx+mw*.75,my+151,16,UI_BLUE,2.2);
+          wt('咔哒！',mx+mw*.75+30,my+118,{size:10.5,wt:800,c:UI_BLUE});
+        }
+      }
+      A=1;
+    }
+
+  } else {
+    /* 21.2–34s：破商店布景收摊，暖白底色，六只弹回标准宪法原样排排坐，挂牌「无限期下架午休」 */
+    TD.lit=0;
+    vgrad(0,640,[[0,'#EEF2F7'],[.62,'#F8FAFC'],[1,'#E2E8F0']]);
+    R(0,486,360,154,'#DCE4EE');
+    segLine([24,486,336,486],'#CBD5E1',1.5);
+
+    /* 被拆下来歪斜靠在墙角的破「获取」纸板与「已下架午休」木牌 */
+    rrect(108,334,144,44,10,'#FFFBEB',1,'#D97706',1.5);
+    segLine([150,316,126,334],'#94A3B8',1.5); segLine([210,316,234,334],'#94A3B8',1.5);
+    dot(180,316,3.5,'#64748B');
+    wt('版本 6.0.4 · 已自行下架午休',180,350,{size:10.2,wt:800,c:'#92400E'});
+    wt('（有事也别留言，反正没嘴回）',180,366,{size:8.8,wt:600,c:'#B45309'});
+
+    /* 六只全员恢复标准宪法原样，松快排排歇着 */
+    var footY=486;
+    pFox(lt,58,footY,{cell:3,rows:FOX_DROOP,eyes:'asleep',blush:true});
+    drawPinecone(94,footY-6,.88,1);
+    pCl(lt,132,footY,{sc:.68,flop:.85,eyes:'smile',blush:.3});
+    pFace(lt,0,182,footY,{r:13.2,rot:-6});
+    pFace(lt,1,212,footY,{r:13.2,rot:-4,bl:.85});
+    pFace(lt,2,242,footY,{r:13.5,rot:-6});
+    pCat(lt,304,footY,{cell:3,flip:true,rows:CAT_UP,eyes:'happy',blush:true});
+    zzAt(lt,216,footY-32,'#64748B');
+  }
+};
+
+/* ---------- 字幕渲染（开头已 setTransform(S...)，后续坐标与渐变半径不再重乘 S） ---------- */
+var END_Y=184, BIG_Y=150;
+function caption(c,a){
+  if(a<=0) return;
+  ctx.setTransform(S,0,0,S,0,0); ctx.globalAlpha=clamp(a); ctx.textAlign='left'; ctx.textBaseline='middle';
+  if(c.k==='end'||c.k==='big'){
+    var ln=c.say.split('\n'), EY=c.k==='end'?END_Y:BIG_Y, fs=c.k==='end'?19:25, lh=fs*1.82;
+    ctx.fillStyle='rgba(255,255,255,.94)';
+    ctx.strokeStyle='#CBD5E1'; ctx.lineWidth=1.4;
+    ctx.beginPath(); roundPath(26,EY-lh*.98,308,lh*ln.length+22,18); ctx.fill(); ctx.stroke();
+    ctx.font='700 '+fs+'px '+SANS;
+    ctx.fillStyle='#0F172A';
+    ln.forEach(function(s,i){ spaced(s,180,EY+11+(i-(ln.length-1)/2)*lh,fs*.05); });
+    ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0); return;
+  }
+  ctx.font='500 14.5px '+SANS;
+  var mw=function(x){ return lsWidth(x,0); };
+  var rows=wrap(c.say,304,mw), lh2=22, y0=594-(rows.length-1)*lh2/2;
+  var w=0; rows.forEach(function(r){ w=Math.max(w,mw(r)); });
+  ctx.fillStyle='rgba(17,24,39,.88)';
+  ctx.beginPath(); roundPath(180-w/2-14,y0-lh2/2-6,w+28,rows.length*lh2+12,11); ctx.fill();
+  rows.forEach(function(r,i){ ctx.fillStyle='#F8FAFC'; spaced(r,180,y0+i*lh2,0); });
+  ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+}
+
+function sceneAt(t){
+  for(var i=0;i<SCENES.length;i++) if(t<SCENES[i].start+SCENES[i].dur) return SCENES[i];
+  return SCENES[SCENES.length-1];
+}
+var VEIL='#E8EEF6';
+function render(t,poster){
+  t=Math.max(0,Math.min(TOTAL-1e-4,t));
+  var sc=sceneAt(t), lt=t-sc.start, idx=SCENES.indexOf(sc), prev=SCENES[idx-1], next=SCENES[idx+1];
+  ctx=MAIN; ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#F2F4F8'; ctx.fillRect(0,0,cv.width,cv.height);
+  A=1; flat(); TD.lit=0;
+  DRAW[sc.id](lt);
+  ctx=MAIN; A=1; flat(); ctx.globalCompositeOperation='source-over';
+  if(!poster){
+    sc.caps.forEach(function(c){
+      if(c.k||!c.say) return;
+      if(lt>=c.t0&&lt<c.t1) caption(c,Math.min(clamp((lt-c.t0)/.2),clamp((c.t1-lt)/.2)));
+    });
+    sc.caps.forEach(function(c){
+      if(c.k!=='end'&&c.k!=='big') return;
+      if(lt>=c.t0&&lt<c.t1) caption(c,Math.min(clamp((lt-c.t0)/.55),clamp((c.t1-lt)/.55)));
+    });
+  }
+  var fIn=!prev?clamp(lt/.5):clamp(lt/.35);
+  var fOut=!next?clamp((sc.dur-lt)/1.0):clamp((sc.dur-lt)/.35);
+  var f=poster?1:Math.min(fIn,fOut);
+  if(f<1) veilAll(SEAM[sc.id]||VEIL,1-f);
+}
+
+/* ---------- 假装发布会配乐与荒诞 UI 音效（木琴拨弦主题 + 报错蜂鸣 + 膨胀咚声 + 99%读秒 + 咔哒算了） ---------- */
+var SC_GAIN={xu:1.84, yi:2.30, er:2.34, san:2.05, si:2.23, wei:1.96};
+function buildEvents(){
+  var ev=[];
+  function mf(m){ return 440*Math.pow(2,(m-69)/12); }
+  function scGainAt(t){ var sc=sceneAt(Math.min(TOTAL-.001,t)); return SC_GAIN[sc.id]||1; }
+  function add(t,m,d,v,w,s){
+    if(v<=0||t<0||t>=TOTAL) return;
+    ev.push({t:+t.toFixed(4), m:m, f:mf(m), d:d, v:v*scGainAt(t), w:w||'marimba', s:s||1});
+  }
+  function mel(t0,notes,e,v,w,tr){
+    var t=t0;
+    notes.forEach(function(n){ if(n[0]!==null) add(t,n[0]+(tr||0),Math.max(.08,n[1]*e*.85),v,w); t+=n[1]*e; });
+    return t;
+  }
+  function pad(t,notes,d,v){ notes.forEach(function(m){ add(t,m,d,v,'pad'); }); }
+  function pizzBass(t0,bars,e,roots,v){
+    for(var b=0;b<bars;b++){
+      var r0=roots[b%roots.length];
+      add(t0+b*4*e, r0, e*.8, v*1.1, 'pizz');
+      add(t0+(b*4+1)*e, r0+7, e*.6, v*.78, 'pizz');
+      add(t0+(b*4+2)*e, r0+12, e*.7, v*.92, 'pizz');
+      add(t0+(b*4+3)*e, r0+7, e*.6, v*.78, 'pizz');
+    }
+  }
+  function errBuzz(t){
+    add(t,51,.16,.013,'sq',.96); add(t+.18,46,.28,.014,'sq',.92);
+  }
+  function uiDing(t){
+    add(t,79,.22,.012,'bell'); add(t+.11,86,.42,.013,'bell');
+  }
+
+  /* 轻快装正经的发布会木琴主题（C 大调俏皮跳音） */
+  var KEYNOTE=[
+    [72,.5],[76,.5],[79,.5],[84,.5], [81,.5],[79,.5],[76,1],
+    [74,.5],[77,.5],[81,.5],[79,.5], [76,.5],[74,.5],[72,1]
+  ];
+  var QUIRK=[
+    [79,.5],[76,.5],[79,.5],[84,.5], [83,.5],[81,.5],[79,1],
+    [77,.5],[76,.5],[74,.5],[72,.5], [74,.5],[79,.5],[72,1]
+  ];
+
+  /* 序 · 假装上架（34s） */
+  var s=sceneStart('xu'), i;
+  pad(s+.3,[48,55,60],15.0,.0036);
+  pizzBass(s+.5,9,.40,[48,53,55,48],.0085);
+  mel(s+1.2,KEYNOTE,.40,.0102,'marimba');
+  /* 4.6s 小黑挤进灵动岛眨眼叮一声 */
+  add(s+4.6,84,.18,.012,'blip',1.35);
+  /* 11.8s 小粉 99+ 角标弹起 + 连戳三下 */
+  add(s+11.8,76,.22,.013,'blip',1.55);
+  for(i=0;i<3;i++) add(s+13.0+i*.75,81,.12,.011,'perc',1.2);
+  /* 15.6s 标题亮出发布会小号角 */
+  uiDing(s+15.6);
+  pad(s+16.0,[48,55,60,64],17.0,.0036);
+  pizzBass(s+16.4,9,.40,[48,57,53,55],.0085);
+  mel(s+17.2,QUIRK,.40,.0102,'marimba');
+  /* 24.0s 12.8G 报警 + 28.0s 松果滚落木鱼声 */
+  errBuzz(s+24.0);
+  for(i=0;i<6;i++) add(s+28.0+i*.15,72+(i%3)*4,.12,.011,'perc',.85);
+
+  /* 一 · 宣传图仅供参考（38s） */
+  s=sceneStart('yi');
+  pad(s+.3,[48,55,60],12.0,.0035);
+  pizzBass(s+.6,7,.38,[48,55,53,55],.0084);
+  /* 3.4s Clawd 四条腿噌噌抻高 + 8.2s 小紫啪嗒压垮滑音！ */
+  for(i=0;i<4;i++) add(s+3.4+i*.55,67+i*3,.20,.011,'blip',1.3);
+  add(s+8.2,64,.45,.016,'blip',.48);
+  errBuzz(s+8.8);
+  /* 13.0s 切第二张卡：液态长猫偷偷溜过去叼走转圈 */
+  pad(s+13.0,[45,52,57],12.2,.0035);
+  pizzBass(s+13.2,7,.36,[45,52,50,45],.0086);
+  mel(s+13.8,[[69,.5],[72,.5],[76,.5],[75,.5],[76,1],[72,1]],.36,.0105,'marimba');
+  add(s+18.8,74,.28,.013,'blip',1.6);
+  /* 26.0s 切第三张卡：深色模式啪嗒关灯 + 眼缝漏光小铃 */
+  add(s+28.3,60,.09,.014,'perc',.7);
+  pad(s+26.2,[48,55,62],11.0,.0036);
+  for(i=0;i<4;i++) add(s+34.2+i*.45,84+i*2,.35,.010,'bell');
+
+  /* 二 · 负优化日志（40s） */
+  s=sceneStart('er');
+  pad(s+.3,[48,55,60],16.0,.0035);
+  pizzBass(s+.6,9,.38,[48,53,55,48],.0084);
+  mel(s+1.0,KEYNOTE,.38,.0098,'marimba');
+  /* 4.5s 切内八字心虚低音 */
+  add(s+4.5,58,.28,.013,'sq',.82);
+  /* 9.6s 卡半格滋滋报错 -> 13.0s 8-bit 方波欢快跳格子！ */
+  errBuzz(s+9.6);
+  mel(s+13.0,[[72,.5],[76,.5],[79,.5],[84,.5],[79,.5],[84,1]],.28,.0105,'sq');
+  /* 21.4s 狐猫拍飞圆角滤镜 */
+  pad(s+17.2,[48,53,60],10.0,.0035);
+  add(s+21.4,72,.22,.015,'blip',1.85);
+  /* 29.8s 点清理缓存 -> 大尾巴连胖三圈 -> 33.0s 把按钮挤飞出屏幕！ */
+  pad(s+27.5,[48,55,60],11.8,.0036);
+  add(s+29.8,79,.12,.012,'perc',1.2);
+  add(s+30.3,62,.24,.013,'blip',1.32);
+  add(s+31.3,66,.26,.014,'blip',1.35);
+  add(s+32.3,71,.30,.015,'blip',1.40);
+  add(s+33.2,48,.35,.016,'blip',.52);
+
+  /* 三 · 评论区翻车（42s） */
+  s=sceneStart('san');
+  pad(s+.3,[48,55,60],16.5,.0035);
+  pizzBass(s+.6,9,.40,[48,55,57,53],.0084);
+  /* 4.4s 三颗假五星啪嗒掉漆 */
+  add(s+4.4,76,.18,.012,'blip',.72);
+  add(s+4.65,71,.18,.012,'blip',.70);
+  add(s+4.9,65,.26,.013,'blip',.65);
+  mel(s+8.8,QUIRK,.40,.010,'marimba');
+  /* 12.8s 开发者冷酷回复盖章 */
+  add(s+12.8,55,.14,.013,'perc',.75);
+  /* 17.6s 五星水军狐狸登场 + 26.2s 卡片滑落抓包！ */
+  pad(s+17.4,[50,57,62],13.0,.0035);
+  pizzBass(s+17.6,7,.38,[50,57,55,50],.0085);
+  mel(s+18.0,[[74,.5],[78,.5],[81,.5],[86,.5],[81,.5],[78,.5],[74,1]],.36,.0105,'marimba');
+  add(s+26.2,72,.32,.015,'blip',.55);
+  /* 31.0s 隐私与零元小鱼干 */
+  pad(s+31.0,[48,55,60,64],10.5,.0036);
+  mel(s+31.4,KEYNOTE.slice(0,8),.42,.0098,'bell');
+
+  /* 四 · 卡在百分之九十九（36s） */
+  s=sceneStart('si');
+  pad(s+.3,[48,55,60],16.5,.0036);
+  /* 1.4s 手欠点下「获取」清脆叮铃 -> 全员惊呆顿音 */
+  uiDing(s+1.4);
+  add(s+2.2,60,.18,.013,'sq',1.25);
+  /* 9.0s 刷脸扫描滴答 -> 12.7s 缺下巴报错 -> 14.3s 扁钳一拍通过！ */
+  for(i=0;i<5;i++) add(s+9.0+i*.65,84,.08,.0095,'bell');
+  errBuzz(s+12.7);
+  add(s+14.3,53,.14,.015,'perc',.72); uiDing(s+14.5);
+  /* 17.4s 桌面硬塞变形进行曲 + 29.5s 卡在 99% 急促读秒！ */
+  pad(s+17.4,[45,52,59],18.0,.0040);
+  pizzBass(s+17.6,7,.34,[45,50,52,45],.0090);
+  mel(s+18.0,[[69,.5],[72,.5],[76,.5],[81,.5],[79,.5],[76,.5],[72,1]],.34,.0108,'marimba');
+  for(i=0;i<14;i++) add(s+29.6+i*.38,76+(i%2)*5,.07,.0115,'perc',1.15);
+
+  /* 尾 · 自己点了算了（34s） */
+  s=sceneStart('wei');
+  /* 0.5s 嘭地炸松果！ */
+  add(s+.45,42,.38,.018,'blip',.45);
+  for(i=0;i<9;i++) add(s+.6+i*.11,88-i*3,.14,.011,'perc',.9);
+  /* 4.2s 卸载狂抖滑稽伴奏 */
+  pad(s+2.0,[48,55,60],16.5,.0036);
+  pizzBass(s+2.4,8,.36,[48,55,53,48],.0086);
+  mel(s+3.0,QUIRK,.36,.0102,'marimba');
+  /* 8.3s 系统崩溃弹窗提示音 */
+  add(s+8.3,74,.16,.013,'bell'); add(s+8.48,69,.26,.013,'bell');
+  /* 18.0s Clawd 自己伸长扁钳咔哒点下「算了」！ */
+  add(s+18.0,72,.08,.015,'perc',1.3); add(s+18.12,60,.12,.014,'perc',.85);
+  /* 21.4s 收摊午休：轻快洒脱的拨弦收尾，绝不煽情 */
+  pad(s+21.4,[48,55,60,64],11.8,.0038);
+  mel(s+21.8,[[72,.5],[76,.5],[79,.5],[84,1],[79,.5],[76,.5],[72,1.5]],.44,.0106,'marimba');
+  add(s+27.2,60,3.2,.010,'pizz'); add(s+27.35,67,3.2,.0095,'pizz'); add(s+27.5,72,3.6,.0105,'bell');
+
+  ev.sort(function(a,b){ return a.t-b.t; });
+  return ev;
+}
+var EVENTS=buildEvents();
+
+function synth(ac,dest,e,when){
+  var g=ac.createGain(); g.gain.value=0; g.connect(dest);
+  if(e.w==='marimba'){
+    var m1=ac.createOscillator(), m2=ac.createOscillator(), m2g=ac.createGain();
+    m1.type='sine'; m2.type='triangle'; m1.frequency.value=e.f; m2.frequency.value=e.f*4; m2g.gain.value=.14;
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.005);
+    g.gain.exponentialRampToValueAtTime(e.v*.28,when+.11);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.18);
+    m1.connect(g); m2.connect(m2g); m2g.connect(g);
+    m1.start(when); m2.start(when); m1.stop(when+e.d+.22); m2.stop(when+e.d+.22); return;
+  }
+  if(e.w==='pizz'){
+    var p1=ac.createOscillator(), plp=ac.createBiquadFilter();
+    p1.type='triangle'; p1.frequency.value=e.f;
+    plp.type='lowpass'; plp.frequency.setValueAtTime(Math.min(4200,e.f*5),when);
+    plp.frequency.exponentialRampToValueAtTime(Math.max(160,e.f*1.4),when+.22);
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.005);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.16);
+    p1.connect(plp); plp.connect(g);
+    p1.start(when); p1.stop(when+e.d+.20); return;
+  }
+  if(e.w==='sq'){
+    var q1=ac.createOscillator(), qlp=ac.createBiquadFilter();
+    q1.type='square'; q1.frequency.setValueAtTime(e.f,when);
+    if(e.s!==1) q1.frequency.exponentialRampToValueAtTime(e.f*e.s,when+e.d);
+    qlp.type='lowpass'; qlp.frequency.value=Math.min(3600,e.f*4.2);
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v*.65,when+.006);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.08);
+    q1.connect(qlp); qlp.connect(g);
+    q1.start(when); q1.stop(when+e.d+.11); return;
+  }
+  if(e.w==='bell'){
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.005);
+    g.gain.exponentialRampToValueAtTime(e.v*.34,when+.16);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.36);
+    [[1,1],[2.76,.18],[4.07,.06]].forEach(function(h){
+      var o=ac.createOscillator(), hg=ac.createGain();
+      o.type='sine'; o.frequency.value=e.f*h[0]; hg.gain.value=h[1];
+      o.connect(hg); hg.connect(g); o.start(when); o.stop(when+e.d+.40);
+    }); return;
+  }
+  if(e.w==='pad'){
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+e.d*.30);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d);
+    [[1,1],[2,.22]].forEach(function(h){
+      var o=ac.createOscillator(), hg=ac.createGain();
+      o.type='sine'; o.frequency.value=e.f*h[0]; hg.gain.value=h[1];
+      o.connect(hg); hg.connect(g); o.start(when); o.stop(when+e.d+.05);
+    }); return;
+  }
+  if(e.w==='perc'){
+    var wo=ac.createOscillator(), wf=ac.createBiquadFilter();
+    wo.type='triangle'; wo.frequency.setValueAtTime(e.f*2.0,when);
+    wo.frequency.exponentialRampToValueAtTime(e.f*(e.s||.78),when+e.d);
+    wf.type='bandpass'; wf.frequency.value=e.f*2.2; wf.Q.value=2.0;
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v*1.35,when+.003);
+    g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.04);
+    wo.connect(wf); wf.connect(g); wo.start(when); wo.stop(when+e.d+.06); return;
+  }
+  var ob=ac.createOscillator(); ob.type='triangle';
+  ob.frequency.setValueAtTime(e.f,when);
+  if(e.s!==1) ob.frequency.exponentialRampToValueAtTime(e.f*e.s,when+e.d);
+  g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.005);
+  g.gain.exponentialRampToValueAtTime(.0001,when+e.d+.03);
+  ob.connect(g); ob.start(when); ob.stop(when+e.d+.05);
+}
+
+var AC=null, master=null, pumpId=null, audioT0=0, audioF0=0, nextIdx=0, lastTry=0;
+function audioNow(){ return audioF0+(AC.currentTime-audioT0); }
+function resumeAC(){ try{ var pr=AC.resume(); if(pr&&pr.catch) pr.catch(function(){}); }catch(e){} }
+function pump(){
+  if(!master) return;
+  var horizon=audioNow()+.35;
+  while(nextIdx<EVENTS.length&&EVENTS[nextIdx].t<horizon){
+    var e=EVENTS[nextIdx++];
+    if(e.t>=audioF0-.01) synth(AC,master,e,Math.max(AC.currentTime,audioT0+(e.t-audioF0)));
+  }
+}
+function audioStart(t){
+  if(!soundOn) return;
+  try{
+    if(!AC){ var Ctor=window.AudioContext||window.webkitAudioContext; if(!Ctor) return; AC=new Ctor(); }
+    if(AC.state!=='running') resumeAC();
+    audioStop();
+    master=AC.createGain(); master.gain.value=3.2; master.connect(AC.destination);
+    audioF0=t; audioT0=AC.currentTime+.06;
+    nextIdx=0; while(nextIdx<EVENTS.length&&EVENTS[nextIdx].t<t) nextIdx++;
+    pump(); pumpId=setInterval(pump,80);
+  }catch(err){ master=null; }
+}
+function audioFollow(){
+  if(!soundOn||!AC) return;
+  var n=performance.now();
+  if(AC.state!=='running'){ if(n-lastTry>1000){ lastTry=n; resumeAC(); } return; }
+  if(master&&Math.abs(audioNow()-cur)<=.3) return;
+  if(n-lastTry>1000){ lastTry=n; audioStart(cur); }
+}
+function audioStop(){
+  if(pumpId){ clearInterval(pumpId); pumpId=null; }
+  if(master){
+    var m=master; master=null;
+    try{ m.gain.setTargetAtTime(0,AC.currentTime,.03); setTimeout(function(){try{m.disconnect();}catch(e){}},400); }catch(e){}
+  }
+}
+
+var wake=null;
+function wakeOn(){
+  try{
+    if(!navigator.wakeLock||wake) return;
+    navigator.wakeLock.request('screen').then(function(l){
+      wake=l; l.addEventListener('release',function(){ if(wake===l) wake=null; });
+      if(!playing) wakeOff();
+    }).catch(function(){});
+  }catch(e){}
+}
+function wakeOff(){ try{ if(wake){ var l=wake; wake=null; l.release(); } }catch(e){} }
+
+/* ---------- 播放器与字幕本联动 ---------- */
+var player=document.getElementById('player'), screenEl=document.getElementById('screen'),
+    big=document.getElementById('big'), pp=document.getElementById('pp'), snd=document.getElementById('snd'),
+    seek=document.getElementById('seek'), timeEl=document.getElementById('time'), chips=document.getElementById('chips');
+var playing=false, cur=0, filmT0=0, perfT0=0, raf=0, soundOn=true, started=false;
+/* 封面定格在软件商店主页亮齐一刻：灵动岛小黑、99+红点小粉、六小只图标、2.3分与 12.8G 尾巴松果全在场 */
+var POSTER=sceneStart('xu')+29.6;
+seek.max=Math.round(TOTAL*10);
+
+function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+('0'+s%60).slice(-2); }
+SCENES.forEach(function(sc){
+  var b=document.createElement('button'); b.type='button';
+  b.textContent=sc.chipText;
+  b.addEventListener('click',function(){ go(sc.start); });
+  sc.chip=b; chips.appendChild(b);
+  sc.caps.forEach(function(c){ c.el.addEventListener('click',function(){ go(sc.start+c.t0+.22); }); });
+});
+
+function clock(){ return filmT0+Math.max(0,performance.now()-perfT0)/1000; }
+var lastOn=null, lastChip=null;
+function ui(){
+  timeEl.textContent=fmt(cur)+' / '+fmt(TOTAL);
+  var sv=Math.round(cur*10);
+  seek.value=sv;
+  seek.style.setProperty('--progress',(TOTAL>0?(cur/TOTAL*100).toFixed(2):0)+'%');
+  pp.textContent=playing?'暂停':'播放';
+  var sc=sceneAt(cur), lt=cur-sc.start, on=null;
+  if(started) sc.caps.forEach(function(c){ if(lt>=c.t0&&lt<c.t1) on=c.el; });
+  if(on!==lastOn){ if(lastOn) lastOn.classList.remove('on'); if(on) on.classList.add('on'); lastOn=on; }
+  var chip=started?sc.chip:null;
+  if(chip!==lastChip){ if(lastChip) lastChip.classList.remove('on'); if(chip) chip.classList.add('on'); lastChip=chip; }
+  player.classList.toggle('playing',playing);
+  if(!playing){
+    var end=cur>=TOTAL-.05;
+    big.textContent=end?'↺ 再看一遍':'▶';
+    big.classList.toggle('again',end);
+    big.setAttribute('aria-label',end?'再看一遍':'播放');
+  }
+}
+function tick(){
+  if(!playing) return;
+  cur=clock();
+  if(cur>=TOTAL){ cur=TOTAL; render(cur); pause(); return; }
+  render(cur); audioFollow(); ui();
+  raf=requestAnimationFrame(tick);
+}
+function play(){
+  if(cur>=TOTAL-.05) cur=0;
+  started=true; playing=true;
+  filmT0=cur; perfT0=performance.now()+60;
+  audioStart(cur); wakeOn();
+  cancelAnimationFrame(raf); raf=requestAnimationFrame(tick);
+  ui();
+}
+function pause(){
+  if(playing) cur=Math.min(TOTAL,clock());
+  playing=false; audioStop(); wakeOff(); cancelAnimationFrame(raf);
+  ui();
+}
+function go(t){
+  started=true;
+  cur=Math.max(0,Math.min(TOTAL,t));
+  if(playing){ audioStop(); filmT0=cur; perfT0=performance.now()+60; audioStart(cur); }
+  render(cur); ui();
+}
+screenEl.addEventListener('click',function(){ playing?pause():play(); });
+pp.addEventListener('click',function(){ playing?pause():play(); });
+snd.addEventListener('click',function(){
+  soundOn=!soundOn;
+  snd.textContent=soundOn?'声音 开':'声音 关';
+  snd.setAttribute('aria-pressed',soundOn?'true':'false');
+  if(playing){ cur=clock(); filmT0=cur; perfT0=performance.now()+60; if(soundOn) audioStart(cur); else audioStop(); }
+});
+seek.addEventListener('input',function(){ go(seek.value/10); });
+document.addEventListener('visibilitychange',function(){ if(document.hidden&&playing) pause(); });
+
+function fit(){
+  var w=screenEl.clientWidth||360, dpr=Math.min(3,window.devicePixelRatio||1);
+  setup(w*dpr);
+  if(started) render(cur); else render(POSTER,true);
+}
+window.addEventListener('resize',fit);
+fit(); ui();
+
+/* 导视频用的口子：给定宽度和第几秒，画出那一格；声音用同一个 synth 离线再放一遍 */
+window.FILM={W:W,H:H,TOTAL:TOTAL,events:EVENTS,canvas:cv,synth:synth,
+  setup:function(pxW){ setup(pxW); }, render:function(t){ render(t); }};
+
+})();
+</script>
+</body>
+</html>
