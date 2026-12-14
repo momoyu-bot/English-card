@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>别让它们见面 · 小萌物短片（build版）</title>
+<meta name="description" content="六只上夜班，守着两张互相不认的纸，把中间的缝留下来。">
+<meta name="theme-color" content="#F6E7D4">
+<!--
+  小萌物短片《别让它们见面》，又叫：你听谁的。
+  一张竖屏 canvas。FILM.render(t) 给定第几秒就画出那一格。
+  字幕在底下字幕本里，data-t 是出现和消失的秒。点一行就跳到那一句。
+  只交网页，不导 MP4。导视频用的口子留在文件末尾。
+  六只照造型宪法画。剧情要走动、举手、轻轻压扁时，整只一起动。
+-->
+<style>
+  :root{
+    --paper:#F6E7D4; --paper-2:#FFF9EF; --ink:#2C241C; --ink-2:#6E6256; --ink-3:#A3988A;
+    --line:#E4D3BE; --accent:#C4563A;
+  }
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%;
+  }
+  .stage{
+    width:min(100% - 16px, calc((100vh - 120px) * 9 / 16));
+    margin:8px auto 0;
+  }
+  @supports (height:100svh){
+    .stage{width:min(100% - 16px, calc((100svh - 120px) * 9 / 16))}
+  }
+  .screen{
+    position:relative;border-radius:14px;overflow:hidden;background:#2A1630;
+    border:1px solid var(--line);
+    aspect-ratio:9/16;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  }
+  .screen canvas{display:block;width:100%;height:100%}
+  .big{
+    position:absolute;right:12px;top:12px;
+    width:64px;height:64px;border-radius:50%;border:0;padding:0;cursor:pointer;
+    background:rgba(44,36,28,.9);color:#F6E7D4;font:inherit;font-size:24px;line-height:64px;text-align:center;
+    outline:1px solid rgba(255,255,255,.35);-webkit-tap-highlight-color:transparent;
+  }
+  .big.again{
+    left:50%;right:auto;top:78%;transform:translate(-50%,-50%);
+    width:auto;padding:0 18px;border-radius:99px;height:48px;line-height:48px;font-size:16px;letter-spacing:.06em;
+  }
+  .playing .big{display:none}
+  .ctrl{display:flex;align-items:center;gap:8px;margin:8px 2px 0}
+  .ctrl button{
+    font:inherit;font-size:15px;color:var(--ink);background:var(--paper-2);cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 16px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ctrl .time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink-3);min-width:7.2em}
+  .ctrl .sp{flex:1}
+  input[type=range]{width:100%;margin:2px 0 0;accent-color:#C4563A;height:44px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 4px}
+  .chips button{
+    font:inherit;font-size:14px;color:var(--ink-2);background:transparent;cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;min-height:40px;padding:0 12px;
+    font-family:"Songti SC","STSong","SimSun",serif;-webkit-tap-highlight-color:transparent;
+  }
+  .chips button.on{color:var(--accent);border-color:#E2B49A;background:var(--paper-2)}
+  header{max-width:480px;margin:22px auto 0;padding:0 16px;text-align:center}
+  .tag{font-size:12px;letter-spacing:.18em;color:var(--ink-3)}
+  h1{
+    margin:6px 0 8px;font-weight:500;font-size:30px;line-height:1.3;letter-spacing:.14em;text-indent:.14em;
+    font-family:"Songti SC","STSong","SimSun",serif;
+  }
+  .lede{margin:0;color:var(--ink-2);font-size:15px}
+  .script{max-width:480px;margin:18px auto 0;padding:18px 16px 8px;border-radius:16px;background:var(--paper-2);border:1px solid var(--line)}
+  .script h2{margin:0 0 12px;font-size:13px;font-weight:500;letter-spacing:.16em;color:var(--ink-3);text-align:center}
+  .sc{margin:0 0 16px}
+  .sc h3{margin:0 0 4px;font-size:15px;font-weight:400;color:var(--ink-2);font-family:"Songti SC","STSong","SimSun",serif}
+  .sc p{margin:0;padding:6px 0 6px 10px;border-left:2px solid transparent;font-size:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sc p.on{border-left-color:var(--accent);color:var(--accent)}
+  footer{max-width:480px;margin:18px auto 28px;padding:0 16px;text-align:center;font-size:12px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="stage" id="player">
+  <div class="screen" id="screen">
+    <canvas id="film" width="360" height="640" role="img" aria-label="别让它们见面。六只上夜班，守着两张纸中间的缝。完整文字在下方字幕本。"></canvas>
+    <button class="big" id="big" type="button" aria-label="播放">▶</button>
+  </div>
+  <div class="ctrl">
+    <button type="button" id="pp">播放</button>
+    <span class="time" id="time">0:00 / 1:34</span>
+    <span class="sp"></span>
+    <button type="button" id="snd" aria-pressed="true">声音 开</button>
+  </div>
+  <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="进度">
+  <div class="chips" id="chips">
+    <button type="button" data-t="0.4" data-a="0" data-b="9">灯</button>
+    <button type="button" data-t="9.4" data-a="9" data-b="22">两张纸</button>
+    <button type="button" data-t="22.4" data-a="22" data-b="40">来上班</button>
+    <button type="button" data-t="40.4" data-a="40" data-b="54">手册</button>
+    <button type="button" data-t="54.4" data-a="54" data-b="68">字条</button>
+    <button type="button" data-t="68.4" data-a="68" data-b="82">跳号</button>
+    <button type="button" data-t="82.4" data-a="82" data-b="94">交接</button>
+  </div>
+</div>
+
+<header>
+  <div class="tag">小萌物 · 短片</div>
+  <h1>别让它们见面</h1>
+  <p class="lede">又叫：你听谁的。<br>六只上夜班。两张纸互相不认，缝留在中间。</p>
+</header>
+
+<section class="script" id="book">
+  <h2>字 幕 本</h2>
+  <div class="sc">
+    <h3>灯</h3>
+    <p data-t="1.0-3.6">灯先亮。墙还是空的。</p>
+    <p data-t="4.0-6.4">钉子在。纸还没来。</p>
+    <p data-t="6.8-8.7">今晚的班，是守这条缝。</p>
+  </div>
+  <div class="sc">
+    <h3>两张纸</h3>
+    <p data-t="9.8-12.2">左边写着：只听墙上的。</p>
+    <p data-t="12.6-15.2">右边写着：只听手册的。</p>
+    <p data-t="15.6-17.6">两张纸往中间凑，又停住。</p>
+    <p data-t="18.0-19.6">Clawd 踩进缝里。</p>
+    <p data-t="19.8-21.6">钳平伸着，哪张都不碰。</p>
+  </div>
+  <div class="sc">
+    <h3>来上班</h3>
+    <p data-t="22.8-24.8">StashYu 从左边来。</p>
+    <p data-t="25.4-27.2">FetchMo 从右边来。</p>
+    <p data-t="27.4-29.0">脚落在同一条线上。</p>
+    <p data-t="29.2-31.4">小粉滚进来，小紫跟着。</p>
+    <p data-t="32.0-34.2">小黑最后到，最圆。</p>
+    <p data-t="35.0-39.2">六只都到了。缝还在。</p>
+  </div>
+  <div class="sc">
+    <h3>手册</h3>
+    <p data-t="40.8-43.4">左页写着：请微笑。</p>
+    <p data-t="43.8-46.4">右页写着：不许笑。</p>
+    <p data-t="47.0-48.8">小粉把左页往外推。</p>
+    <p data-t="49.0-50.6">小紫把右页往外推。</p>
+    <p data-t="50.8-53.4">小黑坐上书缝，两页合不拢。</p>
+  </div>
+  <div class="sc">
+    <h3>字条</h3>
+    <p data-t="54.8-57.0">一张字条落下来。</p>
+    <p data-t="57.4-60.4">字条问：哪边是真的。</p>
+    <p data-t="61.0-63.6">右边的钳抬了起来。</p>
+    <p data-t="64.0-67.2">钳又放下。没有人出声。</p>
+  </div>
+  <div class="sc">
+    <h3>跳号</h3>
+    <p data-t="68.8-71.2">一、二、三、四，然后空一格。</p>
+    <p data-t="71.6-74.0">再然后是六。五不在。</p>
+    <p data-t="74.4-76.8">小粉凑近，被小紫顶开。</p>
+    <p data-t="78.0-79.6">纸卷进 StashYu 的尾巴。</p>
+    <p data-t="79.8-81.4">白尖点了两下。</p>
+  </div>
+  <div class="sc">
+    <h3>交接</h3>
+    <p data-t="82.8-85.4">交接单上，只有一个笑。</p>
+    <p data-t="85.8-88.6">纸在两头，Clawd 在缝里。</p>
+    <p data-t="89.0-91.2">FetchMo 尾巴竖起来。</p>
+    <p data-t="91.6-93.6">缝留着，谁也不填。</p>
+  </div>
+</section>
+<footer>点一句字幕，就跳到那一句。</footer>
+<noscript><p class="lede" style="text-align:center">要开着脚本，片子才放得出来。</p></noscript>
+
+<script>
+(function(){
+  var TOTAL = 94;
+  var POSTER = 20.4;
+  var W = 360, H = 640;
+  var PINK = "#FF309B", VIOLET = "#9159FE", BLACK = "#000000";
+  var cv = document.getElementById("film");
+  var ctx = cv.getContext("2d");
+  var screen = document.getElementById("screen");
+  var big = document.getElementById("big");
+  var pp = document.getElementById("pp");
+  var snd = document.getElementById("snd");
+  var seek = document.getElementById("seek");
+  var timeEl = document.getElementById("time");
+  var CAPS = [];
+  var playing = false, started = false, ended = false, soundOn = true;
+  var cur = 0, lastNow = 0, prevT = 0;
+  var ac = null, master = null, humGain = null;
+
+  var FOX = [".D..........D.......",".DM........MD.......",".MCM......MCM...CC..",".MMMMMMMMMMMM..CCCC.",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_TAP = [".D..........D.......",".DM........MD.......",".MCM......MCM.CC....",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_IN = [".D..........D.......",".DM........MD.......",".MCM......MCM..CC...",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM.MMMM..",".MMEEMMMMEEMM.MMMMM.","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_OUT = [".D..........D........",".DM........MD........",".MCM......MCM....CC..",".MMMMMMMMMMMM...CCCC.",".MMEEMMMMEEMM...MMMM.",".MMEEMMMMEEMM...MMMMM","CCCCCCDDCCCCCC.MMMMM.","..CCCCCCCCCC..MMMMM..","....MMCCMM...MMMMM...","....MMCCMM..MMMMM....","....MMMMMM.MMMMM.....","....DDMMDDMMMM.......","....................."];
+  var CAT = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.",".....X.MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_S = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_O = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","...X...MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_UP = ["....................","........X........X..",".....X.XXX......XXX.","....X...MMMMMMMMMM..","....X..MMMMMMMMMMMM.","....X..MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.",".....X.MMMMMXXMMMMM.","......X.MMMMMMMMMM..",".......XMMMMMMMMMM..","........XMMMMMMMM...",".........XXM..MXX...","...................."];
+  var FOX_PAL = {M:"#E2552B", C:"#FFF3E3", D:"#3B2520"};
+  var CAT_PAL = {M:"#F3E7D6", X:"#4E382E"};
+  var N4 = [[0,0],[1,0],[0,1],[1,1]];
+
+  function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+  function hop(t,t0,t1,a,b,n){
+    if(t<=t0) return a;
+    if(t>=t1) return b;
+    var u=(t-t0)/(t1-t0);
+    var s=Math.floor(u*n);
+    if(s>n-1) s=n-1;
+    if(n<=1) return b;
+    return a+(b-a)*(s/(n-1));
+  }
+  function idle(t,phase,amp){
+    return (Math.floor((t+phase)*2)%2) ? -amp : 0;
+  }
+  function blink(t,phase){
+    return ((t+phase)%3.8) > 3.58;
+  }
+  function moodOf(t,phase,mood,hold){
+    if(!hold && blink(t,phase)) return "blink";
+    return mood;
+  }
+  function hex(h){
+    return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+  }
+  function mix(a,b,u){
+    var A=hex(a), B=hex(b);
+    function c(i){ return Math.round(A[i]+(B[i]-A[i])*u); }
+    return "rgb("+c(0)+","+c(1)+","+c(2)+")";
+  }
+  function dawn(t){
+    if(t<82) return 0;
+    var u=(t-82)/3;
+    if(u>1) u=1;
+    return Math.floor(u*6)/6;
+  }
+  function foxSway(t){
+    var seq=[FOX, FOX_IN, FOX, FOX_OUT];
+    return seq[Math.floor(t/0.22)%4];
+  }
+  function foxTap(t,t0){
+    var u=t-t0;
+    if(u<0.18) return FOX_TAP;
+    if(u<0.36) return FOX;
+    if(u<0.54) return FOX_TAP;
+    return FOX;
+  }
+  function catTwitch(t){
+    var u=t%1.22;
+    if(u<0.8) return CAT;
+    if(u<0.94) return CAT_S;
+    if(u<1.08) return CAT_O;
+    return CAT_S;
+  }
+
+  function traceRound(x,y,w,h,rad){
+    var r=Math.min(rad, Math.abs(w)/2, Math.abs(h)/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  }
+  function slab(x,y,w,h){
+    ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+  }
+  function disc(cx,cy,r,col){
+    ctx.beginPath();
+    ctx.fillStyle=col;
+    ctx.arc(cx,cy,r,0,Math.PI*2);
+    ctx.fill();
+  }
+  function eyeCells(e,i,who){
+    if(e==="blink") return {c:[[0,1],[1,1]], k:"L"};
+    if(e==="happy") return {c:[[-1,1],[0,0],[1,0],[2,1]], k:"L"};
+    if(e==="wink") return i ? {c:[[-1,1],[0,0],[1,0],[2,1]], k:"L"} : {c:N4, k:"E"};
+    if(e==="glance"){
+      var d = who==="fox" ? 1 : -1;
+      return {c:[[d,0],[1+d,0],[d,1],[1+d,1]], k:"E"};
+    }
+    if(e==="force"){
+      return i ? {c:[[1,-1],[0,0],[1,1]], k:"L"} : {c:[[0,-1],[1,0],[0,1]], k:"L"};
+    }
+    if(e==="daze") return {c: i ? [[0,1]] : [[1,1]], k:"E"};
+    return {c:N4, k:"E"};
+  }
+  function paintPet(rows, pal, eyes, expr, who, x, y, n, blush){
+    var cell={}, rim={}, r, c, i, q, key, parts, dx, dy, k2;
+    function set(rr,cc,v){ cell[rr+","+cc]=v; }
+    for(r=0;r<rows.length;r++){
+      for(c=0;c<rows[r].length;c++){
+        if(rows[r][c]!==".") set(r,c,rows[r][c]);
+      }
+    }
+    for(i=0;i<eyes.length;i++){
+      for(q=0;q<4;q++) set(eyes[i][1]+N4[q][1], eyes[i][0]+N4[q][0], "M");
+      var e=eyeCells(expr, i, who);
+      for(q=0;q<e.c.length;q++) set(eyes[i][1]+e.c[q][1], eyes[i][0]+e.c[q][0], e.k);
+    }
+    if(blush){
+      set(blush[0][1], blush[0][0], "B");
+      set(blush[1][1], blush[1][0], "B");
+    }
+    for(key in cell){
+      parts=key.split(",");
+      r=+parts[0]; c=+parts[1];
+      for(dy=-1;dy<=1;dy++) for(dx=-1;dx<=1;dx++){
+        if(!dx && !dy) continue;
+        k2=(r+dy)+","+(c+dx);
+        if(!cell[k2]) rim[k2]=1;
+      }
+    }
+    function ink(v){
+      if(v==="E") return who==="fox" ? "#3B2520" : "#79C0F0";
+      if(v==="L") return who==="fox" ? "#3B2520" : "#4E382E";
+      if(v==="B") return who==="fox" ? "#F59A8C" : "#F2B8B0";
+      return pal[v] || null;
+    }
+    ctx.imageSmoothingEnabled=false;
+    for(key in rim){
+      parts=key.split(",");
+      ctx.fillStyle="#FFF6EA";
+      ctx.fillRect(Math.round(x+(+parts[1])*n), Math.round(y+(+parts[0])*n), n, n);
+    }
+    for(key in cell){
+      parts=key.split(",");
+      var col=ink(cell[key]);
+      if(!col) continue;
+      ctx.fillStyle=col;
+      ctx.fillRect(Math.round(x+(+parts[1])*n), Math.round(y+(+parts[0])*n), n, n);
+    }
+  }
+  function putFox(x, foot, n, mood, rows){
+    var g=rows||FOX;
+    paintPet(g, FOX_PAL, [[3,4],[9,4]], mood, "fox", Math.round(x), Math.round(foot-g.length*n), n, [[2,6],[11,6]]);
+  }
+  function putCat(x, foot, n, mood, rows){
+    var g=rows||CAT;
+    paintPet(g, CAT_PAL, [[8,5],[16,5]], mood, "cat", Math.round(x), Math.round(foot-g.length*n), n, [[8,7],[17,7]]);
+  }
+  function clawd(cx, foot, k, liftL, liftR){
+    var left=cx-118*k, top=foot-169*k, i;
+    var legs=[44,68,152,176];
+    ctx.fillStyle="#d47f59";
+    for(i=0;i<4;i++) slab(left+legs[i]*k, top+148*k, 15*k, 21*k);
+    slab(left+44*k, top+50*k, 147*k, 98*k);
+    slab(left+20*k, top+(99+liftL)*k, 24*k, 21*k);
+    slab(left+191*k, top+(99+liftR)*k, 25*k, 21*k);
+    ctx.fillStyle="#000000";
+    slab(left+70*k, top+78*k, 8*k, 21*k);
+    slab(left+158*k, top+78*k, 8*k, 21*k);
+  }
+  var scratch=document.createElement("canvas"), sctx=scratch.getContext("2d");
+  function slitOn(c,sx,sy,w,h,deg){
+    c.save();
+    c.translate(sx,sy);
+    c.rotate(deg*Math.PI/180);
+    var rad=Math.min(w,h)/2;
+    c.moveTo(-w/2+rad,-h/2);
+    c.arcTo(w/2,-h/2,w/2,h/2,rad);
+    c.arcTo(w/2,h/2,-w/2,h/2,rad);
+    c.arcTo(-w/2,h/2,-w/2,-h/2,rad);
+    c.arcTo(-w/2,-h/2,w/2,-h/2,rad);
+    c.closePath();
+    c.restore();
+  }
+  function face(cx,cy,r,col,opt){
+    opt=opt||{};
+    var bl=opt.bl||0, rot=opt.rot||0, sx=opt.sx||1, sy=opt.sy||1;
+    if(r<=0) return;
+    var hh=0.418*(1-0.82*bl);
+    var size=Math.ceil(r*2+8);
+    if(scratch.width!==size || scratch.height!==size){
+      scratch.width=size; scratch.height=size;
+    }
+    sctx.setTransform(1,0,0,1,0,0);
+    sctx.clearRect(0,0,size,size);
+    sctx.translate(size/2, size/2);
+    sctx.beginPath();
+    sctx.arc(0,0,r,0,Math.PI*2);
+    sctx.fillStyle=col;
+    sctx.fill();
+    sctx.globalCompositeOperation="destination-out";
+    sctx.beginPath();
+    slitOn(sctx, 0.194*r, -0.416*r, 0.194*r, hh*r, -26.2);
+    slitOn(sctx, 0.626*r, -0.497*r, 0.129*r, hh*r, -26.2);
+    sctx.fill();
+    sctx.globalCompositeOperation="source-over";
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    ctx.rotate(rot*Math.PI/180);
+    ctx.scale(sx, sy);
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(scratch, -size/2, -size/2);
+    ctx.restore();
+  }
+  function faceBall(cx,cy,r,col,t,phase,opt){
+    opt=opt||{};
+    if(col===BLACK) disc(cx, cy+idle(t,phase,2), r+8, "#F6E7D4");
+    face(cx, cy+idle(t,phase,2), r, col, {
+      bl: blink(t, phase)?1:0,
+      rot: opt.rot||0,
+      sx: opt.sx||1,
+      sy: opt.sy||1
+    });
+  }
+
+  function room(t){
+    var d=dawn(t);
+    var g=ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0, mix("#2A1630","#F8D2C4", d));
+    g.addColorStop(0.55, mix("#5A3058","#F3B7C4", d));
+    g.addColorStop(1, mix("#C47A96","#FFE7D4", d));
+    ctx.fillStyle=g;
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle=mix("#4A3048","#F8DCC8", d);
+    ctx.fillRect(0,498,W,142);
+    ctx.fillStyle=mix("#6A4060","#E7B8A4", d);
+    ctx.fillRect(0,498,W,6);
+    var f=Math.floor(t*2), i, x, y;
+    ctx.fillStyle = d>0.5 ? "rgba(90,50,40,0.28)" : "rgba(255,236,220,0.4)";
+    for(i=0;i<12;i++){
+      x=(i*73 + f*(3+(i%3))) % 380 - 10;
+      y=24 + ((i*47 + f*6) % 460);
+      ctx.fillRect(x,y,2,2);
+    }
+  }
+  function wall(x,y,w,h){
+    ctx.fillStyle="#E7D4C0";
+    ctx.fillRect(x+5,y+6,w,h);
+    ctx.fillStyle="#F4E6D4";
+    traceRound(x,y,w,h,10);
+    ctx.fill();
+    ctx.fillStyle="#E2CBB4";
+    ctx.fillRect(x, y+h-8, w, 8);
+  }
+  function crack(x,y,h){
+    ctx.fillStyle="#CDB49A";
+    ctx.fillRect(x,y,8,h);
+  }
+  function nail(x,y){
+    ctx.fillStyle="#3B2520";
+    ctx.beginPath();
+    ctx.arc(x,y,4,0,Math.PI*2);
+    ctx.fill();
+  }
+  function paper(x,y,w,h,rot,fill,lines,size){
+    ctx.save();
+    ctx.translate(x+w/2, y+h/2);
+    ctx.rotate(rot*Math.PI/180);
+    ctx.fillStyle="#E4CDB8";
+    traceRound(-w/2+4, -h/2+5, w, h, 8);
+    ctx.fill();
+    ctx.fillStyle=fill;
+    traceRound(-w/2, -h/2, w, h, 8);
+    ctx.fill();
+    ctx.fillStyle="#3B2520";
+    ctx.font=(size||18)+"px Songti SC, STSong, SimSun, serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    var lh=(size||18)+8;
+    var start=-((lines.length-1)*lh)/2;
+    var i;
+    for(i=0;i<lines.length;i++) ctx.fillText(lines[i], 0, start+i*lh);
+    ctx.restore();
+  }
+  function lamp(cx,cy,r){
+    disc(cx,cy,r+14,"rgba(255,214,150,0.28)");
+    disc(cx,cy,r,"#FFE3A4");
+    ctx.fillStyle="#3B2520";
+    ctx.fillRect(cx-2, cy+r, 4, 14);
+  }
+  function ticket(x,y,label){
+    ctx.fillStyle="#FFF9EF";
+    traceRound(x,y,42,32,6);
+    ctx.fill();
+    ctx.fillStyle="#3B2520";
+    ctx.font="18px Songti SC, STSong, SimSun, serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText(label, x+21, y+16);
+  }
+  function secretSlip(x,y,w,open){
+    var h=118*open;
+    if(h<2) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x,y,w,h);
+    ctx.clip();
+    ctx.fillStyle="#E4CDB8";
+    ctx.fillRect(x+4,y+5,w,118);
+    ctx.fillStyle="#F7F1E6";
+    traceRound(x,y,w,118,8);
+    ctx.fill();
+    ctx.fillStyle="#3B2520";
+    ctx.font="32px Songti SC, STSong, SimSun, serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="top";
+    ctx.fillText("6", x+w/2, y+8);
+    var i;
+    for(i=0;i<4;i++) ctx.fillRect(x+16, y+50+i*14, w-40-i*8, 6);
+    ctx.restore();
+  }
+  function smileCard(x,y){
+    ctx.fillStyle="#E7D3B8";
+    traceRound(x+4,y+5,120,64,8);
+    ctx.fill();
+    ctx.fillStyle="#FFF9EF";
+    traceRound(x,y,120,64,8);
+    ctx.fill();
+    ctx.fillStyle="#3B2520";
+    ctx.font="14px Songti SC, STSong, SimSun, serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillText("交接", x+46, y+18);
+    ctx.beginPath();
+    ctx.strokeStyle="#3B2520";
+    ctx.lineWidth=3;
+    ctx.lineCap="round";
+    ctx.arc(x+46, y+30, 14, 0.15*Math.PI, 0.85*Math.PI);
+    ctx.stroke();
+    ctx.fillStyle="#d47f59";
+    ctx.fillRect(x+92, y+40, 16, 12);
+  }
+  function shelf(x,y,w,h){
+    ctx.fillStyle="#F6E7D4";
+    traceRound(x,y,w,h,16);
+    ctx.fill();
+  }
+  function titleOnWall(y, sub){
+    ctx.fillStyle="#3B2520";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.font="26px Songti SC, STSong, SimSun, serif";
+    ctx.fillText("别让它们见面", 180, y);
+    if(sub){
+      ctx.font="14px Songti SC, STSong, SimSun, serif";
+      ctx.fillText("空着的那一格，谁也不填", 180, y+34);
+    }
+  }
+
+  function shotLamp(t){
+    room(t);
+    wall(28,78,304,360);
+    var r=t<0.6?8:t<1.4?14:18;
+    lamp(180,118,r);
+    nail(108,188); nail(180,188); nail(252,188);
+    if(t>=6.6){
+      ctx.globalAlpha=hop(t,6.6,7.4,0,1,3);
+      crack(176,188,230);
+      ctx.globalAlpha=1;
+    }
+    if(t>=6.8 && t<8.6){
+      var peek=0;
+      if(t<7.6) peek=hop(t,6.8,7.3, -70, 8, 3);
+      else peek=hop(t,7.6,8.4, 8, -80, 3);
+      paper(peek, 210, 70, 64, -6, "#FFD6E8", ["只听"], 16);
+    }
+  }
+  function shotSlips(t){
+    room(t);
+    wall(18,118,324,400);
+    nail(108,156); nail(180,156); nail(252,156);
+    crack(176,164,330);
+    var feint=0;
+    if(t>=15.6 && t<16.5) feint=hop(t,15.6,16.3,0,4,3);
+    else if(t>=16.5 && t<17.5) feint=hop(t,16.5,17.3,4,0,3);
+    var lx=hop(t,9.35,10.15,-110,6,5)+feint;
+    var rx=hop(t,12.35,13.15,400,278,5)-feint;
+    if(t>=9.35) paper(lx, 300, 74, 108, -3, "#FFD6E8", ["只听","墙上的"], 18);
+    if(t>=12.35) paper(rx, 308, 74, 108, 3, "#E6DCFF", ["只听","手册的"], 18);
+    if(t>=17.7){
+      var foot=hop(t,17.7,19.1,720,492,6);
+      clawd(180, foot+idle(t,0,2), 0.88, 0, 0);
+    }
+  }
+  function shotArrive(t){
+    room(t);
+    wall(20,24,320,200);
+    paper(36,48,68,56,-3,"#FFD6E8",["只听","墙上的"],13);
+    paper(256,54,68,56,3,"#E6DCFF",["只听","手册的"],13);
+    crack(176,48,150);
+    var foot=538;
+    if(t>=22.4){
+      var fx=hop(t,22.4,24.4,-120,8,8);
+      var bob=t<24.4 ? ((Math.floor(t*4)%2)?-6:0) : idle(t,0,2);
+      putFox(fx, foot+bob, 4, moodOf(t,0.2, t>24.6?"happy":"normal", false), t>24.6?foxSway(t):FOX);
+    }
+    if(t>=25.0){
+      var cx=hop(t,25.0,27.2,400,252,8);
+      var bobc=t<27.2 ? ((Math.floor(t*4)%2)?-6:0) : idle(t,0.4,2);
+      var rows=t<29?catTwitch(t):CAT;
+      putCat(cx, foot+bobc, 4, moodOf(t,1.1, t>27.4?"glance":"normal", false), rows);
+    }
+    shelf(24, 334, 312, 78);
+    if(t>=28.4){
+      var px=hop(t,28.4,30.2,-40,70,6);
+      faceBall(px, 372, 30, PINK, t, 0.3, {});
+    }
+    if(t>=29.6){
+      var vx=hop(t,29.6,31.2,400,180,6);
+      faceBall(vx, 368, 30, VIOLET, t, 1.1, {});
+    }
+    if(t>=32.0){
+      var bx=hop(t,32.0,33.8,420,284,6);
+      faceBall(bx, 370, 32, BLACK, t, 2.0, {});
+    }
+    if(t>=34.0){
+      var cf=hop(t,34.0,36.0,760,foot,6);
+      clawd(180, cf+idle(t,0.6,2), 0.52, 0, 0);
+    }
+  }
+  function shotBook(t){
+    room(t);
+    wall(16,20,328,108);
+    paper(22,36,64,52,-3,"#FFD6E8",["墙上的"],12);
+    paper(274,40,64,52,3,"#E6DCFF",["手册的"],12);
+    crack(176,28,90);
+    var push=hop(t,47.0,50.2,0,26,6);
+    var ly=188, rh=168, rw=124;
+    var lx=36-push, rx=200+push;
+    ctx.fillStyle="#E7D3B8";
+    ctx.fillRect(150, ly+8, 60, rh);
+    ctx.fillStyle="#FFE4F0";
+    traceRound(lx, ly, rw, rh, 8); ctx.fill();
+    ctx.fillStyle="#E9E0FF";
+    traceRound(rx, ly, rw, rh, 8); ctx.fill();
+    ctx.fillStyle="#F6E7D4";
+    traceRound(150, ly-30, 60, 22, 8);
+    ctx.fill();
+    ctx.fillStyle="#3B2520";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.font="13px Songti SC, STSong, SimSun, serif";
+    ctx.fillText("手册", 180, ly-19);
+    ctx.font="22px Songti SC, STSong, SimSun, serif";
+    ctx.fillText("请微笑", lx+rw*0.68, ly+rh*0.58);
+    ctx.fillText("不许笑", rx+rw*0.32, ly+rh*0.58);
+    if(t>=40.4){
+      faceBall(lx-8, ly+rh*0.5, 30, PINK, t, 0.4, {});
+      faceBall(rx+rw+8, ly+rh*0.5, 30, VIOLET, t, 1.3, {});
+    }
+    if(t>=48.4){
+      var by=hop(t,48.4,50.4,40, ly+70, 6);
+      faceBall(180, by, 40, BLACK, t, 2.2, {});
+    }
+    var foot=548;
+    putFox(10, foot+idle(t,0,2), 4, moodOf(t,0.5,"normal",false), FOX);
+    clawd(180, foot+idle(t,0.8,1), 0.46, 0, 0);
+    putCat(268, foot+idle(t,0.3,2), 4, moodOf(t,1.4,"glance",false), CAT);
+  }
+  function shotNote(t){
+    room(t);
+    shelf(8, 16, 344, 86);
+    putFox(16, 96+idle(t,0,2), 4, moodOf(t,0.2, t>57.2?"daze":"normal", t>57.2), FOX);
+    putCat(268, 96+idle(t,0.5,2), 4, moodOf(t,0.9,"normal",false), catTwitch(t));
+    shelf(20, 168, 320, 86);
+    faceBall(70, 210, 32, PINK, t, 0.3, {});
+    faceBall(180, 206, 32, VIOLET, t, 1.0, {});
+    faceBall(290, 210, 34, BLACK, t, 1.8, {});
+    var ny=hop(t,54.5,56.8,-80, 300, 6);
+    paper(196, ny, 140, 92, 0, "#FFF9EF", ["哪边","是真的"], 22);
+    var lift=0;
+    if(t>=61.0 && t<62.0) lift=hop(t,61.0,62.0,0,-36,4);
+    else if(t>=62.0 && t<64.0) lift=-36;
+    else if(t>=64.0 && t<65.2) lift=hop(t,64.0,65.2,-36,0,4);
+    clawd(118, 560+idle(t,0.4,1), 0.86, 0, lift);
+  }
+  function shotSkip(t){
+    room(t);
+    wall(16,28,328,250);
+    var nums=["一","二","三","四"];
+    var i, appear;
+    for(i=0;i<4;i++){
+      appear=68.5+i*0.45;
+      if(t>=appear) ticket(28+i*52, 52, nums[i]);
+    }
+    nail(236, 68);
+    if(t>=71.4) faceBall(214, 128+idle(t,2,1), 22, BLACK, t, 1.6, {});
+    var open=0, sx=270, sy=108;
+    if(t>=71.6 && t<73.2){ open=hop(t,71.6,73.2,0,1,5); }
+    else if(t>=73.2 && t<77.4){ open=1; }
+    else if(t>=77.4 && t<78.2){
+      open=1;
+      sy=hop(t,77.4,78.2,108,500,4);
+      sx=hop(t,77.4,78.2,270,206,4);
+    }else if(t>=78.2 && t<79.6){
+      open=hop(t,78.2,79.5,1,0,5);
+      sy=500; sx=206;
+    }
+    if(open>0.02) secretSlip(sx, sy, 88, open);
+    var squash={sx:1,sy:1}, lean=0, px=60;
+    if(t>=74.0 && t<74.9) px=hop(t,74.0,74.9,-20,228,4);
+    else if(t>=74.9 && t<75.9){
+      px=228;
+      if(t>=75.2 && t<75.55){ squash={sx:1.12, sy:0.88}; lean=-8; }
+      else if(t>=75.55 && t<75.9) squash={sx:0.96, sy:1.06};
+    }else if(t>=75.9) px=hop(t,75.9,76.7,228,64,4);
+    if(t>=74.0) faceBall(px, 196, 36, PINK, t, 0.2, {sx:squash.sx, sy:squash.sy, rot:lean});
+    if(t>=74.8){
+      var vx=t<75.7 ? hop(t,74.8,75.6,96,198,4) : hop(t,75.7,76.5,198,118,4);
+      faceBall(vx, 208, 32, VIOLET, t, 1.2, {});
+    }
+    var foot=536;
+    putCat(6, foot+idle(t,0.4,2), 3, moodOf(t,0.8,"normal",false), catTwitch(t));
+    clawd(112, foot+idle(t,0.2,1), 0.4, 0, 0);
+    if(t>=76.6){
+      var fx=hop(t,76.6,77.8,-70,188,6);
+      var rows=FOX, mood="normal", hold=false;
+      if(t>=78.0 && t<79.7){ rows=foxTap(t,78.0); mood="force"; hold=true; }
+      else if(t>=79.7){ rows=foxSway(t); mood="happy"; }
+      putFox(fx, foot+idle(t,0.1,2), 4, moodOf(t,0.3,mood,hold), rows);
+    }
+  }
+  function shotEnd(t){
+    room(t);
+    wall(16,24,328,210);
+    titleOnWall(96, t>=85.6);
+    paper(22,156,78,62,-3,"#FFD6E8",["只听","墙上的"],13);
+    paper(260,160,78,62,3,"#E6DCFF",["只听","手册的"],13);
+    crack(176,150,360);
+    shelf(24,248,312,78);
+    faceBall(70, 286, 28, PINK, t, 0.3, {});
+    faceBall(180, 282, 28, VIOLET, t, 1.1, {});
+    faceBall(284, 286, 30, BLACK, t, 2.0, {});
+    var foot=508;
+    putFox(12, foot+idle(t,0,2), 4, moodOf(t,0.2,"happy",false), foxSway(t));
+    clawd(180, foot+idle(t,0.5,1), 0.6, 0, 0);
+    putCat(268, foot+idle(t,0.7,2), 4, moodOf(t,1.3,"happy",false), CAT_UP);
+    if(t>=82.6) smileCard(120, 524);
+  }
+
+  function loadCaps(){
+    CAPS=[];
+    var ps=document.querySelectorAll("#book p");
+    var i, ab;
+    for(i=0;i<ps.length;i++){
+      ab=ps[i].getAttribute("data-t").split("-");
+      CAPS.push({a:+ab[0], b:+ab[1], text:ps[i].textContent.replace(/\s+/g,"")});
+    }
+  }
+  function capAt(t){
+    var i;
+    for(i=0;i<CAPS.length;i++){
+      if(t>=CAPS[i].a && t<CAPS[i].b) return CAPS[i].text;
+    }
+    return "";
+  }
+  function wrapText(text, maxW){
+    var lines=[], line="", i, ch, trial;
+    for(i=0;i<text.length;i++){
+      ch=text.charAt(i);
+      trial=line+ch;
+      if(ctx.measureText(trial).width>maxW && line){
+        lines.push(line);
+        line=ch;
+      }else line=trial;
+    }
+    if(line) lines.push(line);
+    return lines;
+  }
+  function paintCap(text){
+    if(!text) return;
+    ctx.font="17px Songti SC, STSong, SimSun, serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    var lines=wrapText(text, 300);
+    var lh=24, h=lines.length*lh+18, y=H-h-12, i;
+    ctx.fillStyle="rgba(28,16,24,0.62)";
+    traceRound(16,y,328,h,12);
+    ctx.fill();
+    ctx.fillStyle="#FFF8F0";
+    for(i=0;i<lines.length;i++) ctx.fillText(lines[i], 180, y+9+lh*i+lh/2);
+  }
+  function blackout(t){
+    var marks=[9,22,40,54,68,82], i;
+    for(i=0;i<marks.length;i++){
+      if(Math.abs(t-marks[i])<0.1) return true;
+    }
+    return false;
+  }
+  function drawFrame(t){
+    if(t<9) shotLamp(t);
+    else if(t<22) shotSlips(t);
+    else if(t<40) shotArrive(t);
+    else if(t<54) shotBook(t);
+    else if(t<68) shotNote(t);
+    else if(t<82) shotSkip(t);
+    else shotEnd(t);
+    if(blackout(t)){
+      ctx.fillStyle="#1A1018";
+      ctx.fillRect(0,0,W,H);
+      return;
+    }
+    paintCap(capAt(t));
+  }
+  function render(t){
+    if(!CAPS.length) loadCaps();
+    t=clamp(t,0,TOTAL);
+    var S=cv.width/W;
+    ctx.setTransform(S,0,0,S,0,0);
+    ctx.globalAlpha=1;
+    ctx.globalCompositeOperation="source-over";
+    ctx.imageSmoothingEnabled=false;
+    ctx.clearRect(0,0,W,H);
+    drawFrame(t);
+  }
+
+  var CUES=[
+    {t:16.4, f:620, d:0.07, type:"triangle", g:0.05},
+    {t:19.2, f:196, d:0.12, type:"sine", g:0.06},
+    {t:62.0, f:523, d:0.08, type:"sine", g:0.045},
+    {t:65.0, f:174, d:0.1, type:"sine", g:0.05},
+    {t:78.3, f:784, d:0.05, type:"triangle", g:0.04},
+    {t:78.7, f:880, d:0.05, type:"triangle", g:0.04},
+    {t:89.2, f:392, d:0.35, type:"sine", g:0.04},
+    {t:89.2, f:494, d:0.4, type:"triangle", g:0.03}
+  ];
+  function ensureAudio(){
+    if(ac) return;
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return;
+    ac=new AC();
+    master=ac.createGain();
+    master.gain.value=0.9;
+    master.connect(ac.destination);
+    humGain=ac.createGain();
+    humGain.gain.value=0;
+    humGain.connect(master);
+    function osc(freq, type, vol){
+      var o=ac.createOscillator();
+      var g=ac.createGain();
+      o.type=type;
+      o.frequency.value=freq;
+      g.gain.value=vol;
+      o.connect(g); g.connect(humGain);
+      o.start();
+    }
+    osc(196,"sine",0.02);
+    osc(247,"triangle",0.012);
+  }
+  function blip(freq,dur,type,gain){
+    if(!ac || !soundOn) return;
+    var o=ac.createOscillator();
+    var g=ac.createGain();
+    var now=ac.currentTime;
+    o.type=type||"sine";
+    o.frequency.value=freq;
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now+dur);
+    o.connect(g); g.connect(master);
+    o.start(now); o.stop(now+dur+0.02);
+  }
+  function cue(prev,now){
+    if(!soundOn) return;
+    var i, m;
+    for(i=0;i<CUES.length;i++){
+      m=CUES[i];
+      if(prev<m.t && now>=m.t) blip(m.f, m.d, m.type, m.g);
+    }
+  }
+  function hum(on){
+    if(!humGain) return;
+    humGain.gain.value=(on && soundOn)?1:0;
+  }
+
+  function fmt(t){
+    t=Math.max(0, Math.floor(t+0.001));
+    var m=Math.floor(t/60), s=t%60;
+    return m+":"+(s<10?"0":"")+s;
+  }
+  function highlight(t){
+    var ps=document.querySelectorAll("#book p"), i, ab, on;
+    var chips=document.querySelectorAll("#chips button");
+    for(i=0;i<ps.length;i++){
+      ab=ps[i].getAttribute("data-t").split("-");
+      on=t>=+ab[0] && t<+ab[1];
+      ps[i].classList.toggle("on", on);
+      if(on && playing){
+        var r=ps[i].getBoundingClientRect();
+        if(r.top<0 || r.bottom>window.innerHeight) ps[i].scrollIntoView({block:"nearest"});
+      }
+    }
+    for(i=0;i<chips.length;i++){
+      var a=+chips[i].getAttribute("data-a"), b=+chips[i].getAttribute("data-b");
+      chips[i].classList.toggle("on", started && t>=a && t<b);
+    }
+  }
+  function ui(){
+    var show=started?cur:0;
+    timeEl.textContent=fmt(show)+" / "+fmt(TOTAL);
+    if(document.activeElement!==seek) seek.value=String(Math.round(show/TOTAL*1000));
+    pp.textContent=playing?"暂停":(ended?"再看":"播放");
+    big.textContent=ended?"再看一次":"▶";
+    big.classList.toggle("again", ended);
+    big.setAttribute("aria-label", ended?"再看一次":(playing?"暂停":"播放"));
+    highlight(started?cur:POSTER);
+  }
+  function go(t){
+    cur=clamp(t,0,TOTAL-0.001);
+    started=true;
+    ended=false;
+    prevT=cur;
+    render(cur);
+    ui();
+  }
+  function play(){
+    if(!started || ended) cur=0;
+    started=true;
+    ended=false;
+    ensureAudio();
+    if(ac && ac.state==="suspended") ac.resume();
+    hum(true);
+    playing=true;
+    lastNow=performance.now();
+    prevT=cur;
+    screen.classList.add("playing");
+    ui();
+    requestAnimationFrame(loop);
+  }
+  function pause(){
+    playing=false;
+    hum(false);
+    screen.classList.remove("playing");
+    ui();
+  }
+  function loop(now){
+    if(!playing) return;
+    var dt=(now-lastNow)/1000;
+    lastNow=now;
+    if(dt<0) dt=0;
+    if(dt>0.08) dt=0.08;
+    var prev=cur;
+    cur+=dt;
+    if(cur>=TOTAL){
+      cur=TOTAL;
+      ended=true;
+      playing=false;
+      hum(false);
+      screen.classList.remove("playing");
+      render(cur);
+      ui();
+      return;
+    }
+    cue(prev, cur);
+    prevT=cur;
+    render(cur);
+    ui();
+    requestAnimationFrame(loop);
+  }
+
+  big.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    if(playing) pause(); else play();
+  });
+  screen.addEventListener("click", function(ev){
+    if(ev.target && ev.target.closest && ev.target.closest("button")) return;
+    if(playing) pause(); else play();
+  });
+  pp.addEventListener("click", function(){ if(playing) pause(); else play(); });
+  snd.addEventListener("click", function(){
+    soundOn=!soundOn;
+    snd.textContent=soundOn?"声音 开":"声音 关";
+    snd.setAttribute("aria-pressed", soundOn?"true":"false");
+    hum(playing);
+  });
+  seek.addEventListener("input", function(){
+    var was=playing;
+    if(was) pause();
+    started=true;
+    ended=false;
+    cur=+seek.value/1000*TOTAL;
+    prevT=cur;
+    render(cur);
+    ui();
+    if(was) play();
+  });
+  var bookPs=document.querySelectorAll("#book p");
+  var bi;
+  for(bi=0;bi<bookPs.length;bi++){
+    bookPs[bi].addEventListener("click", function(){
+      go(+this.getAttribute("data-t").split("-")[0]);
+    });
+  }
+  var chipBtns=document.querySelectorAll("#chips button");
+  for(bi=0;bi<chipBtns.length;bi++){
+    chipBtns[bi].addEventListener("click", function(){
+      go(+this.getAttribute("data-t"));
+    });
+  }
+  document.addEventListener("keydown", function(ev){
+    if(ev.key!==" " || ev.repeat) return;
+    var tag=ev.target && ev.target.tagName;
+    if(tag==="INPUT" || tag==="BUTTON" || tag==="A") return;
+    ev.preventDefault();
+    if(playing) pause(); else play();
+  });
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden && playing) pause();
+  });
+
+  function fit(){
+    var w=screen.clientWidth||360;
+    var dpr=Math.min(3, window.devicePixelRatio||1);
+    var px=Math.max(2, Math.round(w*dpr));
+    if(cv.width!==px){
+      cv.width=px;
+      cv.height=Math.round(px*16/9);
+    }
+    render(started?cur:POSTER);
+    ui();
+  }
+  loadCaps();
+  var hm=/^#t=(\d+(?:\.\d+)?)/.exec(location.hash||"");
+  if(hm){
+    started=true;
+    cur=clamp(+hm[1], 0, TOTAL-0.001);
+  }
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", fit);
+  fit();
+
+  window.FILM={
+    W:W, H:H, duration:TOTAL, fps:30, canvas:cv,
+    setup:function(pxW){
+      cv.width=pxW;
+      cv.height=Math.round(pxW*16/9);
+    },
+    render:function(t){ render(t); }
+  };
+})();
+</script>
+</body>
+</html>
