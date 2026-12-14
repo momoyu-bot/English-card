@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>绕回来 · 小萌物短片（build版）</title>
+<meta name="description" content="六只顺着圆走回出发的地方，钳子按住白尖。">
+<meta name="theme-color" content="#1C2C44">
+<!--
+  小萌物短片《绕回来》。
+  许愿是衔尾蛇。名字另起。字幕不写那个名字，也不写许愿的原话。
+  一张竖屏画布。整部只由时间 t 决定。FILM.render(t) 给定第几秒就画出那一格。
+  字幕在底下字幕本里，data-t 是出现和消失的秒。点一行就跳到那一句。
+  只交网页，不导。导视频的口子留着：FILM.render、FILM.synth。
+  六只照造型宪法。剧情里会扁、会靠拢、Clawd 会侧过身；颜色和五官还在。
+  狐狸和猫先画成一张小图，再整张贴上，不逐格放大。方块的边对齐到整像素。
+-->
+<style>
+  :root{
+    --paper:#E8E2D6; --paper-2:#F7F3EA; --ink:#1C2430; --ink-2:#3E4C60; --ink-3:#7E8B9C;
+    --line:#D5CBBA; --accent:#8C3E2F;
+  }
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .stage{
+    width:min(100%, calc((100vh - 120px) * 9 / 16));
+    margin:8px auto 0;
+  }
+  @supports (height:100svh){
+    .stage{width:min(100%, calc((100svh - 120px) * 9 / 16))}
+  }
+  .screen{
+    position:relative;overflow:hidden;background:#1C2C44;
+    aspect-ratio:9/16;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  }
+  .screen canvas{display:block;width:100%;height:100%}
+  .big{
+    position:absolute;right:12px;top:12px;
+    width:64px;height:64px;border-radius:50%;border:0;padding:0;cursor:pointer;
+    background:#FFF6E4;color:#1C2C44;font:inherit;font-size:24px;line-height:64px;text-align:center;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .big.again{
+    left:50%;right:auto;top:78%;transform:translate(-50%,-50%);
+    width:auto;padding:0 18px;border-radius:99px;height:48px;line-height:48px;font-size:16px;letter-spacing:.06em;
+  }
+  .playing .big{display:none}
+  .ctrl{display:flex;align-items:center;gap:8px;margin:8px 2px 0}
+  .ctrl button{
+    font:inherit;font-size:15px;color:var(--ink);background:var(--paper-2);cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;min-height:44px;padding:0 16px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .ctrl .time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--ink-3);min-width:7.2em}
+  .ctrl .sp{flex:1}
+  input[type=range]{width:100%;margin:2px 0 0;accent-color:#8C3E2F;height:44px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+  .chips button{
+    font:inherit;font-size:14px;color:var(--ink-2);background:transparent;cursor:pointer;
+    border:1px solid var(--line);border-radius:99px;min-height:40px;padding:0 12px;
+    font-family:"Songti SC","STSong","SimSun",serif;-webkit-tap-highlight-color:transparent;
+  }
+  .chips button.on{color:var(--accent);border-color:#E2C2B4;background:var(--paper-2)}
+  header{max-width:480px;margin:22px auto 0;padding:0 16px;text-align:center}
+  .tag{font-size:12px;letter-spacing:.18em;color:var(--ink-3)}
+  h1{
+    margin:6px 0 8px;font-weight:500;font-size:30px;line-height:1.3;letter-spacing:.14em;text-indent:.14em;
+    font-family:"Songti SC","STSong","SimSun",serif;
+  }
+  .lede{margin:0;color:var(--ink-2);font-size:15px}
+  .script{max-width:480px;margin:18px auto 0;padding:18px 16px 8px;border-radius:16px;background:var(--paper-2);border:1px solid var(--line)}
+  .script h2{margin:0 0 12px;font-size:13px;font-weight:500;letter-spacing:.16em;color:var(--ink-3);text-align:center}
+  .sc{margin:0 0 16px}
+  .sc h3{margin:0 0 4px;font-size:15px;font-weight:400;color:var(--ink-2);font-family:"Songti SC","STSong","SimSun",serif}
+  .sc p{margin:0;padding:6px 0 6px 10px;border-left:2px solid transparent;font-size:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sc p.on{border-left-color:var(--accent);color:var(--accent)}
+  footer{max-width:480px;margin:18px auto 28px;padding:0 16px;text-align:center;font-size:12px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="stage" id="player">
+  <div class="screen" id="screen">
+    <canvas id="film" width="360" height="640" role="img" aria-label="绕回来。六只顺着圆走，钳子按住白尖。完整文字在下方字幕本。"></canvas>
+    <button class="big" id="big" type="button" aria-label="播放">▶</button>
+  </div>
+  <div class="ctrl">
+    <button type="button" id="pp">播放</button>
+    <span class="time" id="time">0:00 / 1:24</span>
+    <span class="sp"></span>
+    <button type="button" id="snd" aria-pressed="true">声音 开</button>
+  </div>
+  <input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="进度">
+  <div class="chips" id="chips">
+    <button type="button" data-t="0.8" data-a="0" data-b="16">圆上</button>
+    <button type="button" data-t="16.4" data-a="16" data-b="34">滚起来</button>
+    <button type="button" data-t="34.2" data-a="34" data-b="50">白尖</button>
+    <button type="button" data-t="50.2" data-a="50" data-b="68">按住</button>
+    <button type="button" data-t="68.4" data-a="68" data-b="84">原处</button>
+  </div>
+</div>
+
+<header>
+  <div class="tag">小萌物 · 短片</div>
+  <h1>绕回来</h1>
+  <p class="lede">六只顺着圆走。走到前头，白尖已经在那儿。<br>钳子按住它，就停在出发的地方。</p>
+</header>
+
+<section class="script" id="book">
+  <h2>字 幕 本</h2>
+  <div class="sc">
+    <h3>圆上</h3>
+    <p data-t="0.8-3.4">夜里有一个圆。</p>
+    <p data-t="3.6-6.6">六只都站在圆上。</p>
+    <p data-t="6.8-9.8">没有谁站到圆外面。</p>
+    <p data-t="10.0-12.8">小黑在最下面，圆得不能再圆。</p>
+    <p data-t="13.0-15.6">白尖朝外。FetchMo 看着这一个圆。</p>
+  </div>
+  <div class="sc">
+    <h3>滚起来</h3>
+    <p data-t="16.4-19.2">小粉先滚，扁一下，又圆回来。</p>
+    <p data-t="19.4-22.4">小紫跟着，不滚出圆去。</p>
+    <p data-t="22.6-25.6">小黑慢半拍，还是进了圈。</p>
+    <p data-t="25.8-28.8">Clawd 抬起左边的钳子。</p>
+    <p data-t="29.0-33.6">六只顺着圆，往同一个方向走。</p>
+  </div>
+  <div class="sc">
+    <h3>白尖</h3>
+    <p data-t="34.2-37.2">白尖来回摆。</p>
+    <p data-t="37.4-40.6">FetchMo 的尾巴尖抖了抖，跟上。</p>
+    <p data-t="40.8-44.2">一整圈走完，又停在出发的地方。</p>
+    <p data-t="44.4-49.6">六只往圆心里靠。</p>
+  </div>
+  <div class="sc">
+    <h3>按住</h3>
+    <p data-t="50.2-53.4">白尖碰到钳子。钳子按住它。</p>
+    <p data-t="53.6-56.4">白尖点了两下。</p>
+    <p data-t="56.6-59.6">FetchMo 把尾巴竖起来。</p>
+    <p data-t="59.8-63.2">小粉挤一挤小紫，两只扁了，又圆回来。</p>
+    <p data-t="63.4-67.6">外面那个圆还在。里圈是六只自己。</p>
+  </div>
+  <div class="sc">
+    <h3>原处</h3>
+    <p data-t="68.4-72.2">里圈不动了。</p>
+    <p data-t="72.4-76.2">停住的地方，就是出发的地方。</p>
+    <p data-t="76.4-80.0">白尖还在钳子下面。</p>
+    <p data-t="80.2-83.8">绕回来。</p>
+  </div>
+</section>
+<footer>点一句字幕，就跳到那一句。</footer>
+<noscript><p class="lede" style="text-align:center">要开着脚本，片子才放得出来。</p></noscript>
+
+<script>
+(function(){
+  "use strict";
+  var TOTAL = 84;
+  var POSTER = 8;
+  var W = 360, H = 640;
+  var CX = 180, CY = 312;
+  var PINK = "#FF309B", VIOLET = "#9159FE", BLACK = "#000000";
+  var SHELL = "#d47f59";
+  var NIGHT = "#1C2C44";
+  var RING = "#E7C98A";
+  var POOL = "#EED6A4";
+  var K = 0.34;
+
+  var cv = document.getElementById("film");
+  var ctx = cv.getContext("2d", {alpha:false});
+  var screen = document.getElementById("screen");
+  var big = document.getElementById("big");
+  var pp = document.getElementById("pp");
+  var snd = document.getElementById("snd");
+  var seek = document.getElementById("seek");
+  var timeEl = document.getElementById("time");
+  var CAPS = [];
+  var playing = false, started = false, ended = false, soundOn = true;
+  var cur = 0, lastNow = 0;
+  var ac = null, master = null, humGain = null;
+  var S = 1;
+  var bag = [], bagN = 0;
+
+  var FOX = [".D..........D.......",".DM........MD.......",".MCM......MCM...CC..",".MMMMMMMMMMMM..CCCC.",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_TAP = [".D..........D.......",".DM........MD.......",".MCM......MCM.CC....",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM..MMMM.",".MMEEMMMMEEMM..MMMMM","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_IN = [".D..........D.......",".DM........MD.......",".MCM......MCM..CC...",".MMMMMMMMMMMM.CCCC..",".MMEEMMMMEEMM.MMMM..",".MMEEMMMMEEMM.MMMMM.","CCCCCCDDCCCCCC.MMMMM","..CCCCCCCCCC..MMMMM.","....MMCCMM...MMMMM..","....MMCCMM..MMMMM...","....MMMMMM.MMMMM....","....DDMMDDMMMM......","...................."];
+  var FOX_OUT = [".D..........D........",".DM........MD........",".MCM......MCM....CC..",".MMMMMMMMMMMM...CCCC.",".MMEEMMMMEEMM...MMMM.",".MMEEMMMMEEMM...MMMMM","CCCCCCDDCCCCCC.MMMMM.","..CCCCCCCCCC..MMMMM..","....MMCCMM...MMMMM...","....MMCCMM..MMMMM....","....MMMMMM.MMMMM.....","....DDMMDDMMMM.......","....................."];
+  var CAT = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.",".....X.MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_S = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_O = ["....................","........X........X..",".......XXX......XXX.","........MMMMMMMMMM..",".......MMMMMMMMMMMM.",".......MEEMMMMMMEEM.","...X...MEEMXXXXMEEM.","....X..MMMMMXXMMMMM.","....X...MMMMMMMMMM..","....X...MMMMMMMMMM..",".....X...MMMMMMMM...","......XXXXXM..MXX...","...................."];
+  var CAT_UP = ["....................","........X........X..",".....X.XXX......XXX.","....X...MMMMMMMMMM..","....X..MMMMMMMMMMMM.","....X..MEEMMMMMMEEM.","....X..MEEMXXXXMEEM.",".....X.MMMMMXXMMMMM.","......X.MMMMMMMMMM..",".......XMMMMMMMMMM..","........XMMMMMMMM...",".........XXM..MXX...","...................."];
+  var N4 = [[0,0],[1,0],[0,1],[1,1]];
+
+  function clamp(v,a,b){ return v<a?a:v>b?b:v; }
+  function px(v){ return Math.round(v * S); }
+  function hop(t,t0,t1,a,b,n){
+    if(t<=t0) return a;
+    if(t>=t1) return b;
+    var u=(t-t0)/(t1-t0);
+    var s=Math.floor(u*n);
+    if(s<0) s=0;
+    if(s>n-1) s=n-1;
+    if(n<=1) return b;
+    return a+(b-a)*(s/(n-1));
+  }
+  function bobOf(t, phase, amp){
+    return (Math.floor(t*2 + phase) % 2) ? -amp : 0;
+  }
+  function borrow(w, h){
+    var c = bag[bagN++];
+    if(!c){
+      c = document.createElement("canvas");
+      bag.push(c);
+    }
+    if(c.width !== w || c.height !== h){
+      c.width = w;
+      c.height = h;
+    }
+    var g = c.getContext("2d");
+    g.setTransform(1,0,0,1,0,0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0,0,w,h);
+    return c;
+  }
+  function ink(v, who){
+    if(v==="E") return who==="fox" ? "#3B2520" : "#79C0F0";
+    if(v==="L") return who==="fox" ? "#3B2520" : "#4E382E";
+    if(v==="B") return who==="fox" ? "#F59A8C" : "#F2B8B0";
+    if(who==="fox"){
+      if(v==="M") return "#E2552B";
+      if(v==="C") return "#FFF3E3";
+      if(v==="D") return "#3B2520";
+    }else{
+      if(v==="M") return "#F3E7D6";
+      if(v==="X") return "#4E382E";
+    }
+    return null;
+  }
+  function eyeCells(e, i, who){
+    if(e==="blink") return {c:[[0,1],[1,1]], k:"L"};
+    if(e==="happy") return {c:[[-1,1],[0,0],[1,0],[2,1]], k:"L"};
+    if(e==="sleep") return {c:[[-1,0],[0,1],[1,1],[2,0]], k:"L"};
+    if(e==="wink") return i ? {c:[[-1,1],[0,0],[1,0],[2,1]], k:"L"} : {c:N4, k:"E"};
+    if(e==="glance"){
+      var d = who==="fox" ? 1 : -1;
+      return {c:[[d,0],[1+d,0],[d,1],[1+d,1]], k:"E"};
+    }
+    if(e==="force") return i ? {c:[[1,-1],[0,0],[1,1]], k:"L"} : {c:[[0,-1],[1,0],[0,1]], k:"L"};
+    if(e==="daze") return {c: i ? [[0,1]] : [[1,1]], k:"E"};
+    return {c:N4, k:"E"};
+  }
+  function bakePet(rows, who, expr, blushOn){
+    var eyes = who==="fox" ? [[3,4],[9,4]] : [[8,5],[16,5]];
+    var blush = who==="fox" ? [[2,6],[11,6]] : [[8,7],[17,7]];
+    var map = {}, r, c, cols = 0, i, q, e, v, c2, col;
+    for(r=0;r<rows.length;r++){
+      if(rows[r].length > cols) cols = rows[r].length;
+      for(c=0;c<rows[r].length;c++){
+        if(rows[r][c] !== ".") map[r+","+c] = rows[r][c];
+      }
+    }
+    function set(rr, cc, val){ map[rr+","+cc] = val; }
+    for(i=0;i<eyes.length;i++){
+      for(q=0;q<4;q++) set(eyes[i][1] + N4[q][1], eyes[i][0] + N4[q][0], "M");
+      e = eyeCells(expr, i, who);
+      for(q=0;q<e.c.length;q++) set(eyes[i][1] + e.c[q][1], eyes[i][0] + e.c[q][0], e.k);
+    }
+    if(blushOn){
+      set(blush[0][1], blush[0][0], "B");
+      set(blush[1][1], blush[1][0], "B");
+    }
+    var cell = Math.max(2, Math.round(3 * S));
+    var cnv = borrow(cols * cell, rows.length * cell);
+    var g = cnv.getContext("2d");
+    for(r=0;r<rows.length;r++){
+      c = 0;
+      while(c < cols){
+        v = map[r+","+c];
+        if(!v){ c++; continue; }
+        c2 = c;
+        while(c2+1 < cols && map[r+","+(c2+1)] === v) c2++;
+        col = ink(v, who);
+        if(col){
+          g.fillStyle = col;
+          g.fillRect(c*cell, r*cell, (c2-c+1)*cell, cell);
+        }
+        c = c2+1;
+      }
+    }
+    cnv._cell = cell;
+    return cnv;
+  }
+  function blitPet(cnv, x, y){
+    var cell = cnv._cell;
+    var dx = px(x) - Math.round((20 * cell) / 2);
+    var dy = px(y) - Math.round((13 * cell) / 2);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cnv, dx, dy);
+  }
+  function capsule(g, w, h){
+    var rad = Math.min(w, h) / 2;
+    g.beginPath();
+    g.moveTo(-w/2 + rad, -h/2);
+    g.arcTo(w/2, -h/2, w/2, h/2, rad);
+    g.arcTo(w/2, h/2, -w/2, h/2, rad);
+    g.arcTo(-w/2, h/2, -w/2, -h/2, rad);
+    g.arcTo(-w/2, -h/2, w/2, -h/2, rad);
+    g.closePath();
+    g.fill();
+  }
+  function bakeFace(rDes, col, sx, sy, shut){
+    var rx = Math.max(2, Math.round(rDes * sx * S));
+    var ry = Math.max(2, Math.round(rDes * sy * S));
+    var pad = 2;
+    var cnv = borrow(rx*2 + pad*2, ry*2 + pad*2);
+    var g = cnv.getContext("2d");
+    var ox = pad + rx, oy = pad + ry;
+    g.fillStyle = col;
+    g.beginPath();
+    g.ellipse(ox, oy, rx, ry, 0, 0, Math.PI*2);
+    g.fill();
+    if(!shut){
+      g.globalCompositeOperation = "destination-out";
+      g.fillStyle = "#000";
+      function cut(fx, fy, fw){
+        g.save();
+        g.translate(ox + fx * rx, oy + fy * ry);
+        g.rotate(-26.2 * Math.PI / 180);
+        capsule(g, Math.max(1, fw * rx), Math.max(1, 0.418 * ry));
+        g.restore();
+      }
+      cut(0.194, -0.416, 0.194);
+      cut(0.626, -0.497, 0.129);
+      g.globalCompositeOperation = "source-over";
+    }
+    cnv._ax = ox;
+    cnv._ay = oy;
+    return cnv;
+  }
+  function blitFace(cnv, x, y){
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cnv, px(x) - cnv._ax, px(y) - cnv._ay);
+  }
+  function mu(m){ return Math.round(m * K * S); }
+  function bakeClawd(upL){
+    var top = Math.min(50, 99 - upL);
+    var cnv = borrow(mu(216) - mu(20) + 2, mu(169) - mu(top) + 2);
+    var g = cnv.getContext("2d");
+    function rr(mx, my, mw, mh, color){
+      var x0 = mu(mx) - mu(20);
+      var y0 = mu(my) - mu(top);
+      var x1 = mu(mx + mw) - mu(20);
+      var y1 = mu(my + mh) - mu(top);
+      g.fillStyle = color;
+      g.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    }
+    var legs = [44, 68, 152, 176], i;
+    for(i=0;i<legs.length;i++) rr(legs[i], 148, 15, 21, SHELL);
+    rr(44, 50, 147, 98, SHELL);
+    rr(20, 99 - upL, 24, 21, SHELL);
+    rr(191, 99, 25, 21, SHELL);
+    rr(70, 78, 8, 21, "#000000");
+    rr(158, 78, 8, 21, "#000000");
+    cnv._ax = mu(117.5) - mu(20);
+    cnv._ay = mu(99) - mu(top);
+    return cnv;
+  }
+  function blitClawd(cnv, x, y, lean){
+    ctx.save();
+    ctx.translate(px(x), px(y));
+    if(lean) ctx.rotate(lean);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cnv, -cnv._ax, -cnv._ay);
+    ctx.restore();
+  }
+
+  function spin(t){
+    if(t <= 16) return 0;
+    if(t >= 42) return Math.PI * 2;
+    return Math.PI * 2 * (t - 16) / 26;
+  }
+  function rad(t){
+    if(t <= 44) return 128;
+    if(t >= 54) return 72;
+    return 128 + (72 - 128) * ((t - 44) / 10);
+  }
+  function pull(t){
+    if(t <= 44) return 0;
+    if(t >= 54) return 1;
+    return (t - 44) / 10;
+  }
+  function clawUp(t){
+    if(t < 24) return 0;
+    if(t < 50) return hop(t, 24, 26.4, 0, 18, 5);
+    return hop(t, 50, 53, 18, 0, 5);
+  }
+  function place(i, t){
+    var a = spin(t) + i * (Math.PI / 3);
+    var r = rad(t);
+    return {x: CX + Math.sin(a) * r, y: CY - Math.cos(a) * r};
+  }
+  function castAt(t){
+    var clawd = place(0, t);
+    var pink = place(1, t);
+    var violet = place(2, t);
+    var black = place(3, t);
+    var cat = place(4, t);
+    var fox = place(5, t);
+    var u = pull(t);
+    fox.x += (clawd.x - fox.x) * 0.26 * u;
+    fox.y += (clawd.y - fox.y) * 0.26 * u;
+    if(t >= 59 && t < 62.4){
+      var m = t < 60.4 ? (t - 59) / 1.4 : (62.4 - t) / 2;
+      var mx = (pink.x + violet.x) / 2;
+      var my = (pink.y + violet.y) / 2;
+      pink.x += (mx - pink.x) * 0.45 * m;
+      pink.y += (my - pink.y) * 0.45 * m;
+      violet.x += (mx - violet.x) * 0.45 * m;
+      violet.y += (my - violet.y) * 0.45 * m;
+    }
+    return {clawd:clawd, pink:pink, violet:violet, black:black, cat:cat, fox:fox};
+  }
+  function foxRows(t){
+    var u;
+    if(t >= 53.6 && t < 56.6){
+      u = (t - 53.6) % 1.44;
+      if(u < 0.9) return FOX;
+      if(u < 1.08) return FOX_TAP;
+      if(u < 1.26) return FOX;
+      return FOX_TAP;
+    }
+    if(t >= 32 && t < 52){
+      u = (t - 32) % 0.88;
+      if(u < 0.22) return FOX;
+      if(u < 0.44) return FOX_IN;
+      if(u < 0.66) return FOX;
+      return FOX_OUT;
+    }
+    return FOX;
+  }
+  function foxMood(t){
+    if(t >= 50) return "happy";
+    if(t >= 34 && t < 50) return "glance";
+    if(((t + 0.4) % 4.6) > 4.32) return "blink";
+    return "normal";
+  }
+  function catRows(t){
+    var u;
+    if(t >= 56.6) return CAT_UP;
+    if(t >= 36 && t < 48){
+      u = (t - 36) % 1.22;
+      if(u < 0.8) return CAT;
+      if(u < 0.94) return CAT_S;
+      if(u < 1.08) return CAT_O;
+      return CAT_S;
+    }
+    return CAT;
+  }
+  function catMood(t){
+    if(t >= 56) return "happy";
+    if(t >= 20 && t < 56) return "glance";
+    if(((t + 1.7) % 5.1) > 4.82) return "blink";
+    return "normal";
+  }
+  function ballShut(t, phase){
+    return ((t + phase) % 4.4) > 4.16;
+  }
+  function ballScale(who, t){
+    var on = false;
+    if(who==="pink" && ((t>=16 && t<22) || (t>=59.8 && t<62.6))) on = true;
+    if(who==="violet" && ((t>=18 && t<24) || (t>=59.8 && t<62.6))) on = true;
+    if(!on) return {sx:1, sy:1};
+    return (Math.floor(t * 5) % 2) ? {sx:1.18, sy:0.82} : {sx:0.84, sy:1.16};
+  }
+  function fillCircle(x, y, r){
+    ctx.beginPath();
+    ctx.arc(px(x), px(y), Math.max(1, px(r)), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function fillR(x, y, w, h){
+    var x0 = px(x), y0 = px(y);
+    ctx.fillRect(x0, y0, Math.max(1, px(x+w) - x0), Math.max(1, px(y+h) - y0));
+  }
+  var STARS = [[28,36],[64,78],[300,32],[334,70],[18,188],[340,210],[26,430],[332,468],[48,560],[310,590],[150,36],[210,52]];
+  function drawWorld(t){
+    var i, s, dx, dy, dist, tw;
+    ctx.fillStyle = RING;
+    fillCircle(CX, CY, 168);
+    ctx.fillStyle = POOL;
+    fillCircle(CX, CY, 98);
+    tw = Math.floor(t * 2);
+    for(i=0;i<STARS.length;i++){
+      s = STARS[i];
+      dx = s[0] - CX;
+      dy = s[1] - CY;
+      dist = Math.sqrt(dx*dx + dy*dy);
+      if(dist < 176) continue;
+      if((i + tw) % 7 === 0) continue;
+      ctx.fillStyle = "#F4E2BC";
+      fillR(s[0], s[1], 2, 2);
+    }
+  }
+  function drawCast(t){
+    var P = castAt(t);
+    var up = clawUp(t);
+    var aim = Math.atan2(P.fox.y - P.clawd.y, P.fox.x - P.clawd.x) - Math.PI;
+    var lean = aim * pull(t);
+    var pinkS = ballScale("pink", t);
+    var vioS = ballScale("violet", t);
+    var faces = {
+      pink: bakeFace(20, PINK, pinkS.sx, pinkS.sy, ballShut(t, 0.2)),
+      violet: bakeFace(18, VIOLET, vioS.sx, vioS.sy, ballShut(t, 1.3)),
+      black: bakeFace(23, BLACK, 1, 1, ballShut(t, 2.4))
+    };
+    var pets = {
+      fox: bakePet(foxRows(t), "fox", foxMood(t), t >= 50),
+      cat: bakePet(catRows(t), "cat", catMood(t), t >= 56)
+    };
+    var crab = bakeClawd(up);
+    var items = [
+      {k:"pink", y:P.pink.y + bobOf(t, 0.2, 3)},
+      {k:"violet", y:P.violet.y + bobOf(t, 1.1, 3)},
+      {k:"black", y:P.black.y + bobOf(t, 2.0, 2)},
+      {k:"fox", y:P.fox.y + bobOf(t, 0.6, 2)},
+      {k:"cat", y:P.cat.y + bobOf(t, 1.5, 2)}
+    ];
+    items.sort(function(a,b){ return a.y - b.y; });
+    var i, it;
+    for(i=0;i<items.length;i++){
+      it = items[i];
+      if(it.k==="pink") blitFace(faces.pink, P.pink.x, it.y);
+      else if(it.k==="violet") blitFace(faces.violet, P.violet.x, it.y);
+      else if(it.k==="black") blitFace(faces.black, P.black.x, it.y);
+      else if(it.k==="fox") blitPet(pets.fox, P.fox.x, it.y);
+      else blitPet(pets.cat, P.cat.x, it.y);
+    }
+    blitClawd(crab, P.clawd.x, P.clawd.y + bobOf(t, 0.8, 2), lean);
+  }
+  function loadCaps(){
+    CAPS = [];
+    var ps = document.querySelectorAll("#book p"), i, ab;
+    for(i=0;i<ps.length;i++){
+      ab = ps[i].getAttribute("data-t").split("-");
+      CAPS.push({a:+ab[0], b:+ab[1], text:ps[i].textContent.replace(/\s+/g,"")});
+    }
+  }
+  function capAt(t){
+    var i;
+    for(i=0;i<CAPS.length;i++){
+      if(t >= CAPS[i].a && t < CAPS[i].b) return CAPS[i].text;
+    }
+    return "";
+  }
+  function wrapText(text, maxW){
+    var lines = [], line = "", i, ch, trial;
+    for(i=0;i<text.length;i++){
+      ch = text.charAt(i);
+      trial = line + ch;
+      if(ctx.measureText(trial).width > maxW && line){
+        lines.push(line);
+        line = ch;
+      }else line = trial;
+    }
+    if(line) lines.push(line);
+    return lines;
+  }
+  function roundRect(x, y, w, h, r){
+    var x0 = px(x), y0 = px(y), x1 = px(x+w), y1 = px(y+h), rr = Math.max(1, px(r));
+    ctx.beginPath();
+    ctx.moveTo(x0+rr, y0);
+    ctx.arcTo(x1, y0, x1, y1, rr);
+    ctx.arcTo(x1, y1, x0, y1, rr);
+    ctx.arcTo(x0, y1, x0, y0, rr);
+    ctx.arcTo(x0, y0, x1, y0, rr);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawCap(t){
+    var text = capAt(t);
+    if(!text) return;
+    ctx.font = px(17) + 'px "Songti SC","STSong","SimSun",serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    var lines = wrapText(text, px(300));
+    var lh = 24, h = lines.length * lh + 18, y = H - h - 16, i;
+    ctx.fillStyle = "rgba(28,44,68,0.78)";
+    roundRect(16, y, 328, h, 12);
+    ctx.fillStyle = "#FFF6E4";
+    for(i=0;i<lines.length;i++) ctx.fillText(lines[i], px(180), px(y + 9 + lh*i + lh/2));
+  }
+  function drawTitle(t){
+    if(t < 80.2) return;
+    ctx.font = px(36) + 'px "Songti SC","STSong","SimSun",serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#FFF6E4";
+    ctx.fillText("绕回来", px(180), px(78));
+  }
+  function render(t){
+    if(!CAPS.length) loadCaps();
+    t = clamp(t, 0, TOTAL);
+    S = cv.width / W;
+    bagN = 0;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = NIGHT;
+    ctx.fillRect(0,0, cv.width, cv.height);
+    drawWorld(t);
+    drawCast(t);
+    drawTitle(t);
+    drawCap(t);
+  }
+
+  var CUES = [
+    {t:16.4, f:392, d:0.14, type:"sine", g:0.045},
+    {t:19.4, f:440, d:0.14, type:"sine", g:0.04},
+    {t:22.6, f:349, d:0.16, type:"triangle", g:0.04},
+    {t:25.8, f:330, d:0.18, type:"triangle", g:0.05},
+    {t:32.2, f:523, d:0.16, type:"triangle", g:0.035},
+    {t:34.4, f:494, d:0.16, type:"sine", g:0.032},
+    {t:37.6, f:440, d:0.14, type:"sine", g:0.032},
+    {t:41.0, f:392, d:0.22, type:"triangle", g:0.04},
+    {t:44.6, f:349, d:0.26, type:"triangle", g:0.042},
+    {t:50.4, f:294, d:0.32, type:"sine", g:0.05},
+    {t:53.7, f:880, d:0.07, type:"sine", g:0.028},
+    {t:54.15, f:988, d:0.08, type:"sine", g:0.026},
+    {t:56.6, f:523, d:0.2, type:"triangle", g:0.038},
+    {t:60.0, f:392, d:0.14, type:"sine", g:0.03},
+    {t:60.8, f:440, d:0.14, type:"sine", g:0.03},
+    {t:72.6, f:330, d:0.42, type:"sine", g:0.04},
+    {t:76.6, f:392, d:0.48, type:"triangle", g:0.034},
+    {t:80.4, f:494, d:0.7, type:"sine", g:0.03}
+  ];
+  function ensureAudio(){
+    if(ac) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return;
+    ac = new AC();
+    master = ac.createGain();
+    master.gain.value = 0.9;
+    master.connect(ac.destination);
+    humGain = ac.createGain();
+    humGain.gain.value = 0;
+    humGain.connect(master);
+    function osc(freq, type, vol){
+      var o = ac.createOscillator();
+      var g = ac.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.value = vol;
+      o.connect(g);
+      g.connect(humGain);
+      o.start();
+    }
+    osc(146, "sine", 0.035);
+    osc(220, "triangle", 0.012);
+  }
+  function blip(freq, dur, type, gain, when){
+    if(!ac || !soundOn) return;
+    var o = ac.createOscillator();
+    var g = ac.createGain();
+    var now = when == null ? ac.currentTime : when;
+    o.type = type || "triangle";
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    o.connect(g);
+    g.connect(master);
+    o.start(now);
+    o.stop(now + dur + 0.02);
+  }
+  function cue(prev, now){
+    if(!soundOn || !ac) return;
+    var i, m;
+    for(i=0;i<CUES.length;i++){
+      m = CUES[i];
+      if(prev < m.t && now >= m.t) blip(m.f, m.d, m.type, m.g);
+    }
+  }
+  function humTo(t){
+    if(!humGain) return;
+    var v = 0;
+    if(soundOn && playing){
+      if(t >= 16 && t < 44) v = 0.7;
+      else if(t >= 44 && t < 68) v = 0.85;
+      else if(t >= 68) v = 0.45;
+      else v = 0.28;
+    }
+    humGain.gain.value = v;
+  }
+  function scheduleScore(actx, dest, t0){
+    var i, m, o, g, now;
+    for(i=0;i<CUES.length;i++){
+      m = CUES[i];
+      o = actx.createOscillator();
+      g = actx.createGain();
+      now = t0 + m.t;
+      o.type = m.type;
+      o.frequency.value = m.f;
+      g.gain.setValueAtTime(m.g, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + m.d);
+      o.connect(g);
+      g.connect(dest);
+      o.start(now);
+      o.stop(now + m.d + 0.02);
+    }
+  }
+
+  function fmt(t){
+    t = Math.max(0, Math.floor(t + 0.001));
+    var m = Math.floor(t/60), s = t%60;
+    return m + ":" + (s<10?"0":"") + s;
+  }
+  function highlight(t){
+    var ps = document.querySelectorAll("#book p"), i, ab, on;
+    var chips = document.querySelectorAll("#chips button");
+    for(i=0;i<ps.length;i++){
+      ab = ps[i].getAttribute("data-t").split("-");
+      on = t >= +ab[0] && t < +ab[1];
+      ps[i].classList.toggle("on", on);
+    }
+    for(i=0;i<chips.length;i++){
+      chips[i].classList.toggle("on", started && t >= +chips[i].getAttribute("data-a") && t < +chips[i].getAttribute("data-b"));
+    }
+  }
+  function ui(){
+    var show = started ? cur : 0;
+    timeEl.textContent = fmt(show) + " / " + fmt(TOTAL);
+    if(document.activeElement !== seek) seek.value = String(Math.round(show / TOTAL * 1000));
+    pp.textContent = playing ? "暂停" : (ended ? "再看" : "播放");
+    big.textContent = ended ? "再看一次" : "▶";
+    big.classList.toggle("again", ended);
+    big.setAttribute("aria-label", ended ? "再看一次" : (playing ? "暂停" : "播放"));
+    highlight(started ? cur : POSTER);
+  }
+  function go(t){
+    cur = clamp(t, 0, TOTAL - 0.001);
+    started = true;
+    ended = false;
+    render(cur);
+    ui();
+    screen.scrollIntoView({block:"nearest", inline:"nearest"});
+  }
+  function play(){
+    if(!started || ended) cur = 0;
+    started = true;
+    ended = false;
+    ensureAudio();
+    if(ac && ac.state === "suspended") ac.resume();
+    playing = true;
+    lastNow = performance.now();
+    screen.classList.add("playing");
+    humTo(cur);
+    ui();
+    requestAnimationFrame(loop);
+  }
+  function pause(){
+    playing = false;
+    if(humGain) humGain.gain.value = 0;
+    screen.classList.remove("playing");
+    ui();
+  }
+  function loop(now){
+    if(!playing) return;
+    var dt = (now - lastNow) / 1000;
+    lastNow = now;
+    if(dt < 0) dt = 0;
+    if(dt > 0.08) dt = 0.08;
+    var prev = cur;
+    cur += dt;
+    if(cur >= TOTAL){
+      cur = TOTAL;
+      ended = true;
+      playing = false;
+      if(humGain) humGain.gain.value = 0;
+      screen.classList.remove("playing");
+      render(cur);
+      ui();
+      return;
+    }
+    cue(prev, cur);
+    humTo(cur);
+    render(cur);
+    ui();
+    requestAnimationFrame(loop);
+  }
+
+  big.addEventListener("click", function(ev){
+    ev.stopPropagation();
+    if(playing) pause(); else play();
+  });
+  screen.addEventListener("click", function(ev){
+    if(ev.target && ev.target.closest && ev.target.closest("button")) return;
+    if(playing) pause(); else play();
+  });
+  pp.addEventListener("click", function(){ if(playing) pause(); else play(); });
+  snd.addEventListener("click", function(){
+    soundOn = !soundOn;
+    snd.textContent = soundOn ? "声音 开" : "声音 关";
+    snd.setAttribute("aria-pressed", soundOn ? "true" : "false");
+    humTo(cur);
+  });
+  seek.addEventListener("input", function(){
+    var was = playing;
+    if(was) pause();
+    started = true;
+    ended = false;
+    cur = +seek.value / 1000 * TOTAL;
+    render(cur);
+    ui();
+    if(was) play();
+  });
+  var bookPs = document.querySelectorAll("#book p"), bi;
+  for(bi=0;bi<bookPs.length;bi++){
+    bookPs[bi].addEventListener("click", function(){
+      go(+this.getAttribute("data-t").split("-")[0]);
+    });
+  }
+  var chipBtns = document.querySelectorAll("#chips button");
+  for(bi=0;bi<chipBtns.length;bi++){
+    chipBtns[bi].addEventListener("click", function(){
+      go(+this.getAttribute("data-t"));
+    });
+  }
+  document.addEventListener("keydown", function(ev){
+    if(ev.key !== " " || ev.repeat) return;
+    var tag = ev.target && ev.target.tagName;
+    if(tag==="INPUT" || tag==="BUTTON" || tag==="A") return;
+    ev.preventDefault();
+    if(playing) pause(); else play();
+  });
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden && playing) pause();
+  });
+
+  function fit(){
+    var w = screen.clientWidth || 360;
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    var next = Math.max(2, Math.round(w * dpr));
+    if(cv.width !== next){
+      cv.width = next;
+      cv.height = Math.round(next * 16 / 9);
+    }
+    render(started ? cur : POSTER);
+    ui();
+  }
+  loadCaps();
+  var qs = /[?&]t=(\d+(?:\.\d+)?)/.exec(location.search || "");
+  var hm = /^#t=(\d+(?:\.\d+)?)/.exec(location.hash || "");
+  if(qs || hm){
+    started = true;
+    cur = clamp(+(qs ? qs[1] : hm[1]), 0, TOTAL);
+  }
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", fit);
+  fit();
+
+  window.FILM = {
+    W: W, H: H, duration: TOTAL, fps: 30, canvas: cv,
+    setup: function(pxW){
+      cv.width = pxW;
+      cv.height = Math.round(pxW * 16 / 9);
+    },
+    render: function(t){ render(t); },
+    synth: function(actx, dest, t0){
+      scheduleScore(actx, dest, t0 || 0);
+    }
+  };
+})();
+</script>
+</body>
+</html>
