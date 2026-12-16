@@ -1107,6 +1107,10 @@ SERIES_EXTRA = {
     "claude/小卡/毒药柜.html",
     "claude/小卡/晴日号.html",
     "claude/小卡/哈欠计划.html",
+    # 2026-12-16 补上的三张更早的：施工篇、404 盲盒、中秋特别篇（中秋那张不是短片，归系列单）
+    "claude/小卡/小萌物施工篇.html",
+    "claude/摸鱼/404盲盒.html",
+    "claude/小卡/千里共婵娟.html",
 }
 # 写了那一行、但不该上系列单的
 SERIES_SKIP = set()
