@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>内有恶龙 · 像素立体书</title>
+<meta name="description" content="门上挂着“内有恶龙”。拉开书，洞里的纸一层层立起来；拉纸条把龙闹醒，再赶紧合上。">
+<meta name="momo-series" content="小萌物风格系列">
+<meta name="theme-color" content="#0b0916">
+<meta name="color-scheme" content="dark">
+<style>
+/* 内有恶龙 · 像素立体书
+   一本 90 度打开的立体书：书合着是一扇门，往下拉开，洞穴里的纸一层层立起来。
+   画面是脚本在 164×236 的小画布上一格一格现画的，只按整数倍放大，像素不糊；
+   纸层永远正对着人，所以开合的时候也是清楚的方块。
+   声音用 WebAudio 当场合成，默认关着。页面不带图片、声音、字体文件，也不连外网。 */
+:root{
+  --night:#0b0916; --ink:#efe6d2; --dim:#8f86ad; --line:rgba(239,230,210,.12);
+  --gold:#efbb3c; --gold2:#ffe27a; --red:#c8243a; --red2:#ff5a6e; --plum:#151225;
+  --sans:"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Source Han Sans SC","Microsoft YaHei","WenQuanYi Zen Hei",sans-serif;
+  --mono:"SF Mono","Menlo","Consolas","DejaVu Sans Mono","Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--night)}
+body{color:var(--ink);font-family:var(--sans);-webkit-text-size-adjust:100%;text-size-adjust:100%;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;
+  touch-action:manipulation;-webkit-appearance:none;appearance:none}
+button:focus{outline:none}
+button:focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+body:not(.en-on) .en{display:none!important}
+.en{font-family:var(--mono);letter-spacing:.02em}
+
+#app{position:fixed;left:0;top:0;right:0;bottom:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+
+/* ===== 页头 ===== */
+#top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+  padding:calc(env(safe-area-inset-top) + 8px) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
+#brand{display:flex;align-items:center;gap:8px;min-width:0;text-align:left}
+#brand svg{width:24px;height:24px;flex:none;display:block}
+#brand .t{display:flex;flex-direction:column;min-width:0;line-height:1;overflow:hidden}
+#brand b{font-weight:700;font-size:18px;letter-spacing:.18em;white-space:nowrap}
+#brand i{font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);margin-top:5px;white-space:nowrap}
+.chips{display:flex;gap:4px;flex:none}
+.chip{height:30px;min-width:30px;padding:0 7px;border:2px solid rgba(239,230,210,.3);font-size:12px;font-weight:600;letter-spacing:.04em;
+  white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:4px}
+.chip[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#1a1206}
+.chip .n{font-family:var(--mono);font-weight:700;font-size:12px;letter-spacing:0}
+#bSeal{border-color:rgba(200,36,58,.75);color:#ffd9de}
+#bSeal .n{color:var(--red2)}
+#bSeal.bump{animation:bump .5s steps(3,end)}
+#bMenu{padding:0;width:30px}
+#bMenu svg{width:14px;height:14px;display:block}
+@keyframes bump{0%{transform:none}33%{transform:scale(1.2) rotate(-6deg);background:var(--red);color:#fff}66%{transform:scale(1.08) rotate(4deg)}100%{transform:none}}
+@media (max-width:350px){#brand svg{display:none}.chip{padding:0 5px}}
+
+/* ===== 舞台：画布按整数倍放大，放在正中 ===== */
+#stage{position:relative;min-height:0;overflow:hidden;touch-action:none}
+#cv{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab;
+  image-rendering:crisp-edges;image-rendering:pixelated}
+
+/* ===== 底下的字幕：高度固定，换句子也不挤画布 ===== */
+#cap{height:calc(84px + env(safe-area-inset-bottom));overflow:hidden;text-align:center;
+  padding:6px max(14px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(14px,env(safe-area-inset-left))}
+#cap p{margin:0}
+#capZh{font-size:15px;line-height:1.5;letter-spacing:.06em;min-height:22px}
+#capEn{font-size:12px;line-height:1.4;color:var(--dim);margin-top:2px}
+#capHint{font-size:12px;line-height:1.45;color:var(--gold2);margin-top:4px;letter-spacing:.04em}
+
+/* ===== 盖在上面的几张 ===== */
+.modal{position:fixed;left:0;top:0;right:0;bottom:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(5,4,10,.66);opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s linear .2s}
+.modal.on{opacity:1;pointer-events:auto;visibility:visible;transition:opacity .2s,visibility 0s}
+.modal.clear{background:transparent;align-items:flex-start;justify-content:flex-end}
+.sheet{width:100%;max-width:560px;max-height:86%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;
+  background:var(--plum);box-shadow:0 -1px 0 var(--line),0 -20px 50px rgba(0,0,0,.55);padding:0 16px calc(18px + env(safe-area-inset-bottom));
+  transform:translateY(24px);transition:transform .26s steps(4,end);-webkit-user-select:text;user-select:text}
+.modal.on .sheet{transform:none}
+.sh-h{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  background:var(--plum);box-shadow:0 1px 0 var(--line);border-top:4px solid var(--gold);margin:0 -16px;padding:16px 16px 10px}
+.sh-h b{display:block;font-size:20px;letter-spacing:.16em}
+.sh-h span{display:block;margin-top:5px;font-size:12px;color:var(--dim)}
+.x{width:36px;height:36px;flex:none;border:2px solid rgba(239,230,210,.3);font-size:15px;display:flex;align-items:center;justify-content:center}
+.info h3{margin:18px 0 6px;font-size:14px;letter-spacing:.2em;color:var(--gold)}
+.info p{margin:6px 0 0;font-size:13.5px;line-height:1.7;color:#ddd3c2}
+.info p.en{font-size:12px;line-height:1.55;color:var(--dim)}
+.info ul{margin:4px 0 0;padding:0;list-style:none}
+.info li{font-size:13.5px;line-height:1.65;color:#ddd3c2;padding:5px 0 5px 14px;position:relative}
+.info li::before{content:"";position:absolute;left:0;top:13px;width:6px;height:6px;background:var(--red)}
+.info li b{color:var(--ink);margin-right:8px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.stat{padding:10px 12px;background:#1d1931;box-shadow:inset 0 0 0 2px #2a2446}
+.stat b{display:block;font-family:var(--mono);font-size:24px;line-height:1.1;color:var(--gold2)}
+.stat.red b{color:var(--red2)}
+.stat span{display:block;margin-top:4px;font-size:12px;color:var(--dim)}
+.stat.wide{grid-column:1 / -1}
+.stat.wide b{font-family:var(--sans);font-size:14px;line-height:1.55;font-weight:600}
+.pop{margin:calc(env(safe-area-inset-top) + 46px) max(10px,env(safe-area-inset-right)) 0 0;width:236px;background:#191530;
+  box-shadow:0 0 0 2px #2c2649,0 18px 40px rgba(0,0,0,.6);padding:4px 0;border-top:4px solid var(--gold);
+  transform:translateY(-6px);transition:transform .18s steps(3,end)}
+.modal.on .pop{transform:none}
+.pop .row{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;font-size:13.5px}
+.pop .item{display:block;width:100%;text-align:left;padding:11px 12px;font-size:13.5px;box-shadow:0 -1px 0 var(--line)}
+.pop small{display:block;font-size:11px;color:var(--dim);margin-top:2px}
+#sndBtn{min-width:52px;height:30px;padding:0 8px;font-size:13px;box-shadow:inset 0 0 0 2px rgba(239,230,210,.3)}
+#sndBtn[aria-pressed="true"]{background:var(--gold);color:#1a1206;box-shadow:none}
+#mReset{color:#ffb3bd}
+@media (prefers-reduced-motion:reduce){.modal,.sheet,.pop{transition:none}#bSeal.bump{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button id="brand" type="button" aria-label="怎么玩和版权页">
+      <svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="2" y="0" width="8" height="12" fill="#4a2f3b"/><rect x="2" y="0" width="8" height="1" fill="#86606a"/>
+        <rect x="1" y="3" width="10" height="1" fill="#5d596b"/><rect x="1" y="9" width="10" height="1" fill="#5d596b"/>
+        <rect x="4" y="5" width="4" height="3" fill="#05040a"/><rect x="5" y="6" width="2" height="1" fill="#ffcf3a"/><rect x="6" y="6" width="1" height="1" fill="#1a0c02"/>
+        <rect x="3" y="1" width="6" height="2" fill="#c8243a"/>
+      </svg>
+      <span class="t"><b>内有恶龙</b><i>pixel · pop-up</i></span>
+    </button>
+    <div class="chips">
+      <button class="chip" id="bEn" type="button" aria-pressed="false" aria-label="英文小字">EN</button>
+      <button class="chip" id="bHelp" type="button" aria-pressed="false" aria-label="Claude 帮帮忙">帮帮忙</button>
+      <button class="chip" id="bSeal" type="button" aria-label="封上的次数，点开看战绩">封<span class="n" id="sealN">0</span></button>
+      <button class="chip" id="bMenu" type="button" aria-label="更多" aria-expanded="false"><svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="3" width="1" height="1" fill="currentColor"/><rect x="3" y="3" width="1" height="1" fill="currentColor"/><rect x="6" y="3" width="1" height="1" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="cv" role="img" aria-label="一本像素立体书。合着的时候是一扇门，门上挂着牌子：内有恶龙。往下拉开，洞里睡着一条龙，前面站着六只小萌物。"></canvas>
+  </main>
+
+  <footer id="cap" aria-live="polite">
+    <p id="capZh"></p>
+    <p id="capEn" class="en"></p>
+    <p id="capHint"></p>
+  </footer>
+</div>
+
+<div class="modal clear" id="menu" aria-hidden="true">
+  <div class="pop" role="menu" aria-label="更多">
+    <div class="row"><span>声音<small class="en">sound</small></span><button type="button" id="sndBtn" aria-pressed="false">关着</button></div>
+    <button class="item" id="mInfoBtn" type="button">怎么玩 · 版权页<small class="en">how to play · colophon</small></button>
+    <button class="item" id="mReset" type="button">把书收起来，从头来</button>
+  </div>
+</div>
+
+<div class="modal" id="mInfo" aria-hidden="true">
+  <div class="sheet info" role="dialog" aria-label="怎么玩和版权页">
+    <div class="sh-h"><div><b>怎么玩 · 版权页</b><span class="en">how to play · colophon</span></div><button class="x" type="button" data-close aria-label="关上">✕</button></div>
+    <h3>战绩</h3>
+    <div class="stats">
+      <div class="stat red"><b id="stSeal">0</b><span>次把龙封回书里</span></div>
+      <div class="stat"><b id="stBurn">0</b><span>次没来得及，大家熏黑了</span></div>
+      <div class="stat wide"><b id="stKun">还没找到。</b><span>书里还有一只</span></div>
+    </div>
+    <h3>怎么玩</h3>
+    <ul>
+      <li><b>开书</b>书合着是一扇门。按住门往下拉，洞里的纸就一层层立起来。点一下门也能开。</li>
+      <li><b>拉纸条</b>地面前沿伸出六张小纸条，一张管一只。往下拉到底，那只就走过去闹龙一下。</li>
+      <li><b>合书</b>六只都闹过，龙就醒了。它肚子里的火烧到嗓子眼之前，手指按住地面往上推，把书合上。</li>
+      <li><b>歪头看</b>在地面上左右拖，或者鼠标在书上左右晃，能从旁边看纸是怎么立着的。</li>
+      <li><b>点一点</b>点小萌物，它会蹦一下。有一块石头是能掀开的。</li>
+      <li><b>键盘</b>空格开合，1 到 6 拉纸条，左右方向键歪头看，E 开关英文，H 开关帮帮忙。</li>
+    </ul>
+    <p>帮帮忙打开以后：要拉的纸条会亮，龙醒了以后多给一倍的时间，点一下就能合书。</p>
+    <p class="en">Pull the door down to open the book. Pull each paper tab below. When all six have played a trick, the dragon wakes up. Push the floor up and close the book before it breathes fire.</p>
+    <h3>纸艺小课</h3>
+    <ul>
+      <li><b>九十度</b>这本书只打开到九十度：一页当后墙，一页当地面，像个小戏台。</li>
+      <li><b>平行折</b>一层纸两头分别粘在后墙和地面上，书一打开它就被拉着立起来，正对着你；书一合，它又被压扁。柱子、金堆、龙，都是这样立的。</li>
+      <li><b>立片</b>只有底边粘在地面上的小纸片，书打开的时候被后面的纸带着，绕着折痕站起来。小萌物和那块石头就是。</li>
+      <li><b>拉条</b>纸条连着藏在两层纸中间的滑片，一拉，上面的东西就顺着槽走。</li>
+      <li><b>纸弹簧</b>两条纸十字交叉，轮流对折，压扁了一松手就弹起来。龙的脖子就是一根。</li>
+    </ul>
+    <p>会动的书很早就有：十三世纪的手抄本里已经有能转的纸盘，用来算日子和星象。十九世纪末，德国画家梅根多弗做了很多拉一拉就动的书，靠的就是纸条和藏在纸里的小杠杆。</p>
+    <p class="en">A 90-degree pop-up opens like a little stage. Paper with two glued ends stands up when the book opens. Pull tabs slide hidden paper. Two strips folded over and over make a paper spring.</p>
+    <h3>这本书</h3>
+    <p>龙、洞、门、牌子和六只小萌物都是新画的，脚本在一张 164×236 的小画布上一格一格现画，只按整数倍放大，所以像素不会糊。纸层都正对着人，翻开、合上的时候也是清楚的方块。</p>
+    <p>小萌物照店里的造型宪法画：Clawd 照 Code 版，小粉、小紫、小黑照实测版，StashYu 和 FetchMo 照 momoyu 版。为了像从纸上剪下来的，外面多留了一圈白边。困困宝也在。</p>
+    <p>声音是 WebAudio 现场合成的，默认关着。字体用手机自带的。页面不带图片、声音或字体文件，也不连外网。没有引用受版权保护的文字或图片；上面的史实是公共知识。</p>
+    <p class="en">Everything is drawn new, pixel by pixel, on a 164 by 236 canvas. Sounds are made live with WebAudio. No image, sound or font files.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ================= 画布、颜色、画笔 ================= */
+const W = 164, H = 236;               // 低分辨率画布：一格就是一个像素，放大只按整数倍
+const CX0 = 12, CW = 140;             // 卡片在画布上的左边和宽
+const L = 120, K = 0.5;               // 一页纸的长；地面往里一格，屏幕上只走半格
+const Y0 = 146;                       // 书脊（后墙和地面的折痕）在屏幕上的那一行
+const ZF = 60;                        // 左右看的时候，这一层不动
+const FD = L * K;                     // 地面在屏幕上的高：60 行
+const FRONT = Y0 + FD;                // 地面前沿：206 行
+
+const hex = h => { const n = parseInt(h.slice(1), 16); return (255 << 24 | (n & 255) << 16 | (n >> 8 & 255) << 8 | n >> 16) >>> 0; };
+const R_ = c => c & 255, G_ = c => c >> 8 & 255, B_ = c => c >> 16 & 255;
+const pack = (r, g, b) => (255 << 24 | (b < 0 ? 0 : b > 255 ? 255 : b) << 16 | (g < 0 ? 0 : g > 255 ? 255 : g) << 8 | (r < 0 ? 0 : r > 255 ? 255 : r)) >>> 0;
+const mul = (c, f) => pack(R_(c) * f | 0, G_(c) * f | 0, B_(c) * f | 0);
+const mixc = (a, b, t) => pack(R_(a) + (R_(b) - R_(a)) * t | 0, G_(a) + (G_(b) - G_(a)) * t | 0, B_(a) + (B_(b) - B_(a)) * t | 0);
+
+const P = {};
+[
+  // 洞里的夜：紫墨色一路往亮
+  ['k0', '#05040a'], ['k1', '#0b0916'], ['k2', '#120f22'], ['k3', '#1a1631'], ['k4', '#241e42'], ['k5', '#2f2854'],
+  ['k6', '#3d3468'], ['k7', '#51477f'], ['k8', '#6a5f99'], ['k9', '#8a80b8'],
+  // 纸
+  ['p0', '#5e5344'], ['p1', '#9c8c70'], ['p2', '#d6c6a4'], ['p3', '#f3e6cb'], ['p4', '#fff8e8'],
+  // 金
+  ['g0', '#2e1a07'], ['g1', '#5a3410'], ['g2', '#8f5a17'], ['g3', '#c98a24'], ['g4', '#efbb3c'], ['g5', '#ffe27a'], ['g6', '#fff6c9'],
+  // 龙：墨蓝的身子，边上泛青
+  ['d0', '#080b18'], ['d1', '#0f1730'], ['d2', '#172546'], ['d3', '#21375c'], ['d4', '#2b5470'], ['d5', '#3c8787'], ['d6', '#6cc4b0'],
+  // 龙的背刺、翼膜：梅子紫
+  ['w0', '#250d29'], ['w1', '#431543'], ['w2', '#6d225a'], ['w3', '#9c3672'], ['w4', '#cf5c96'],
+  // 骨色：角、爪
+  ['b0', '#6f624f'], ['b1', '#ab9b7d'], ['b2', '#e6d8b8'],
+  // 火、眼睛
+  ['f0', '#6e1410'], ['f1', '#c8331a'], ['f2', '#f2661c'], ['f3', '#ffa52b'], ['f4', '#ffdb5c'], ['f5', '#fff7d6'],
+  ['eye', '#ffcf3a'], ['eyeG', '#fff0a0'], ['pupil', '#1a0c02'],
+  // 水晶、月亮、星星
+  ['t0', '#0f3b45'], ['t1', '#1b6f78'], ['t2', '#38b6b0'], ['t3', '#9ff2e4'],
+  ['v0', '#2e1f66'], ['v1', '#5a3fb5'], ['v2', '#9a78ff'], ['v3', '#e2d4ff'],
+  ['moon', '#fff1c2'], ['moon2', '#e9cf86'], ['star', '#fff6d6'], ['star2', '#b9b0ff'],
+  ['ruby', '#e0304a'], ['ruby2', '#ff8a97'], ['sap', '#2f62e6'], ['sap2', '#9ab8ff'], ['emer', '#1fa865'], ['emer2', '#8af0b8'],
+  ['smoke', '#3d3652'], ['smoke2', '#625a7c'], ['smoke3', '#958db0'], ['soot', '#1c1714'],
+  // 小萌物，照店里的造型宪法
+  ['clawd', '#d47f59'], ['clawdK', '#120d1d'], ['clawdBl', '#e59a9a'],
+  ['pink', '#ff309b'], ['violet', '#9159fe'], ['black', '#000000'],
+  ['sM', '#e2552b'], ['sC', '#fff3e3'], ['sD', '#3b2520'], ['sBl', '#f59a8c'],
+  ['fM', '#f3e7d6'], ['fX', '#4e382e'], ['fE', '#79c0f0'], ['fBl', '#f2b8b0'],
+  ['edge', '#fff8e8'],
+  // 困困宝：柔薰衣草
+  ['kun', '#b0a2e6'], ['kunE', '#e6b6cc'], ['kunK', '#2f2a48'],
+  ['band', '#f4eedd'], ['band2', '#cbbf9f'], ['cap', '#6f5fd0'], ['cap2', '#4a3ca0'], ['red', '#c8243a'], ['red2', '#ff5a6e'],
+].forEach(([k, v]) => P[k] = hex(v));
+
+const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const thr = (x, y) => (BAY[(y & 3) * 4 + (x & 3)] + .5) / 16;   // 4×4 抖动的门槛
+
+const bm = (w, h) => ({ w, h, d: new Uint32Array(w * h) });
+const put = (b, x, y, c) => { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < b.w && y < b.h) b.d[y * b.w + x] = c; };
+const get = (b, x, y) => (x < 0 || y < 0 || x >= b.w || y >= b.h) ? 0 : b.d[y * b.w + x];
+const rect = (b, x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) put(b, x + i, y + j, c); };
+// 多边形：只看格子中心在不在里面
+const poly = (b, pts, c) => {
+  let y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(b.h - 1, Math.ceil(y1)); y++) {
+    const cy = y + .5, xs = [];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[j];
+      if ((ay > cy) !== (by > cy)) xs.push(ax + (cy - ay) / (by - ay) * (bx - ax));
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k] - .5); x < Math.ceil(xs[k + 1] - .5); x++) put(b, x, y, c);
+  }
+};
+const ell = (b, cx, cy, rx, ry, c) => {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+    const u = (x + .5 - cx) / rx, v = (y + .5 - cy) / ry; if (u * u + v * v <= 1) put(b, x, y, c);
+  }
+};
+const line = (b, x0, y0, x1, y1, c) => {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (;;) { put(b, x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+};
+// 字符格子：一个字一格，'.' 和空格是透明
+const grid = (b, x, y, rows, map) => rows.forEach((r, j) => [...r].forEach((ch, i) => { if (map[ch] !== undefined) put(b, x + i, y + j, map[ch]); }));
+const fromGrid = (rows, map) => { const b = bm(Math.max(...rows.map(r => r.length)), rows.length); grid(b, 0, 0, rows, map); return b; };
+const blit = (dst, src, x, y, flip) => {
+  for (let j = 0; j < src.h; j++) for (let i = 0; i < src.w; i++) { const c = src.d[j * src.w + (flip ? src.w - 1 - i : i)]; if (c) put(dst, x + i, y + j, c); }
+};
+const clone = b => ({ w: b.w, h: b.h, d: b.d.slice() });
+// 一圈一格宽的边：dia 为真时八个方向都算
+const outline = (b, c, dia) => {
+  const o = bm(b.w + 2, b.h + 2);
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
+    if (get(b, x - 1, y - 1)) continue;
+    let n = get(b, x - 2, y - 1) || get(b, x, y - 1) || get(b, x - 1, y - 2) || get(b, x - 1, y);
+    if (!n && dia) n = get(b, x - 2, y - 2) || get(b, x, y - 2) || get(b, x - 2, y) || get(b, x, y);
+    if (n) o.d[y * o.w + x] = c;
+  }
+  blit(o, b, 1, 1);
+  return o;
+};
+// 迎光那一侧描亮、背光那一侧压暗（只改身子里贴着透明的那一圈）
+const rim = (b, hi, lo, keep) => {
+  const s = b.d.slice(), at = (x, y) => (x < 0 || y < 0 || x >= b.w || y >= b.h) ? 0 : s[y * b.w + x];
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    const c = s[y * b.w + x]; if (!c || (keep && keep(c))) continue;
+    if (lo && (!at(x + 1, y + 1) || !at(x, y + 1))) b.d[y * b.w + x] = lo(c);
+    else if (hi && (!at(x - 1, y - 1) || !at(x, y - 1))) b.d[y * b.w + x] = hi(c);
+  }
+  return b;
+};
+const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647);
+
+/* ================= 六只小萌物（照店里的造型宪法） ================= */
+/* StashYu、FetchMo：格子图逐格照抄；尾巴用「尾巴 DLC」整张换；表情只换眼睛 */
+const STASH = {
+  base: ['.D..........D.......', '.DM........MD.......', '.MCM......MCM...CC..', '.MMMMMMMMMMMM..CCCC.', '.MMEEMMMMEEMM..MMMM.', '.MMEEMMMMEEMM..MMMMM', 'CCCCCCDDCCCCCC.MMMMM', '..CCCCCCCCCC..MMMMM.', '....MMCCMM...MMMMM..', '....MMCCMM..MMMMM...', '....MMMMMM.MMMMM....', '....DDMMDDMMMM......', '....................'],
+  tap: ['.D..........D.......', '.DM........MD.......', '.MCM......MCM.CC....', '.MMMMMMMMMMMM.CCCC..', '.MMEEMMMMEEMM..MMMM.', '.MMEEMMMMEEMM..MMMMM', 'CCCCCCDDCCCCCC.MMMMM', '..CCCCCCCCCC..MMMMM.', '....MMCCMM...MMMMM..', '....MMCCMM..MMMMM...', '....MMMMMM.MMMMM....', '....DDMMDDMMMM......', '....................'],
+  swayIn: ['.D..........D.......', '.DM........MD.......', '.MCM......MCM..CC...', '.MMMMMMMMMMMM.CCCC..', '.MMEEMMMMEEMM.MMMM..', '.MMEEMMMMEEMM.MMMMM.', 'CCCCCCDDCCCCCC.MMMMM', '..CCCCCCCCCC..MMMMM.', '....MMCCMM...MMMMM..', '....MMCCMM..MMMMM...', '....MMMMMM.MMMMM....', '....DDMMDDMMMM......', '....................'],
+  swayOut: ['.D..........D........', '.DM........MD........', '.MCM......MCM....CC..', '.MMMMMMMMMMMM...CCCC.', '.MMEEMMMMEEMM...MMMM.', '.MMEEMMMMEEMM...MMMMM', 'CCCCCCDDCCCCCC.MMMMM.', '..CCCCCCCCCC..MMMMM..', '....MMCCMM...MMMMM...', '....MMCCMM..MMMMM....', '....MMMMMM.MMMMM.....', '....DDMMDDMMMM.......', '.....................'],
+  droop: ['.D..........D........', '.DM........MD........', '.MCM......MCM........', '.MMMMMMMMMMMM........', '.MMEEMMMMEEMM........', '.MMEEMMMMEEMM........', 'CCCCCCDDCCCCCC.......', '..CCCCCCCCCC.........', '....MMCCMM...MM......', '....MMCCMM..MMMMM....', '....MMMMMM.MMMMMMMCC.', '....DDMMDDMMMMMMMCCCC', '.....................'],
+};
+const FETCH = {
+  base: ['....................', '........X........X..', '.......XXX......XXX.', '........MMMMMMMMMM..', '.......MMMMMMMMMMMM.', '.......MEEMMMMMMEEM.', '.....X.MEEMXXXXMEEM.', '....X..MMMMMXXMMMMM.', '....X...MMMMMMMMMM..', '....X...MMMMMMMMMM..', '.....X...MMMMMMMM...', '......XXXXXM..MXX...', '....................'],
+  flickA: ['....................', '........X........X..', '.......XXX......XXX.', '........MMMMMMMMMM..', '.......MMMMMMMMMMMM.', '.......MEEMMMMMMEEM.', '....X..MEEMXXXXMEEM.', '....X..MMMMMXXMMMMM.', '....X...MMMMMMMMMM..', '....X...MMMMMMMMMM..', '.....X...MMMMMMMM...', '......XXXXXM..MXX...', '....................'],
+  flickB: ['....................', '........X........X..', '.......XXX......XXX.', '........MMMMMMMMMM..', '.......MMMMMMMMMMMM.', '.......MEEMMMMMMEEM.', '...X...MEEMXXXXMEEM.', '....X..MMMMMXXMMMMM.', '....X...MMMMMMMMMM..', '....X...MMMMMMMMMM..', '.....X...MMMMMMMM...', '......XXXXXM..MXX...', '....................'],
+  up: ['....................', '........X........X..', '.....X.XXX......XXX.', '....X...MMMMMMMMMM..', '....X..MMMMMMMMMMMM.', '....X..MEEMMMMMMEEM.', '....X..MEEMXXXXMEEM.', '.....X.MMMMMXXMMMMM.', '......X.MMMMMMMMMM..', '.......XMMMMMMMMMM..', '........XMMMMMMMM...', '.........XXM..MXX...', '....................'],
+};
+const MOMO = {
+  stash: { g: STASH, map: () => ({ M: P.sM, C: P.sC, D: P.sD, E: P.sD }), eyes: [[3, 4], [9, 4]], line: () => P.sD, eye: () => P.sD, body: () => P.sM, look: 1, blush: [[2, 6], [11, 6]], bl: () => P.sBl },
+  fetch: { g: FETCH, map: () => ({ M: P.fM, X: P.fX, E: P.fE }), eyes: [[8, 5], [16, 5]], line: () => P.fX, eye: () => P.fE, body: () => P.fM, look: -1, blush: [[8, 7], [17, 7]], bl: () => P.fBl },
+};
+/* 表情表（宪法原样）：先把 2×2 涂回身子色，再从左上角数格子涂 */
+const FACE = {
+  normal: [[[0, 0], [1, 0], [0, 1], [1, 1]], 'eye'],
+  blink: [[[0, 1], [1, 1]], 'line'],
+  happy: [[[-1, 1], [0, 0], [1, 0], [2, 1]], 'line'],
+  sleep: [[[-1, 0], [0, 1], [1, 1], [2, 0]], 'line'],
+};
+const momoCache = {};
+const momo = (who, tail = 'base', eyes = 'normal', blush = false, soot = false) => {
+  const key = who + tail + eyes + blush + soot; if (momoCache[key]) return momoCache[key];
+  const M = MOMO[who];
+  const map = soot ? Object.fromEntries(Object.keys(M.map()).map(k => [k, k === 'C' || k === 'M' && who === 'fetch' ? mixc(P.soot, P.p4, .1) : k === 'M' ? P.soot : P.k0])) : M.map();
+  const b = fromGrid(M.g[tail], map);
+  const body = soot ? map.M : M.body(), eyeC = soot ? P.p3 : M.eye(), lineC = soot ? P.p3 : M.line();
+  M.eyes.forEach(([ex, ey], i) => {
+    for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) put(b, ex + k, ey + j, body);
+    let cells, col = eyeC;
+    if (eyes === 'look') { cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, c]) => [a + M.look, c]); }
+    else if (eyes === 'strain') { cells = i ? [[1, -1], [0, 0], [1, 1]] : [[0, -1], [1, 0], [0, 1]]; col = lineC; }
+    else if (eyes === 'daze') { cells = i ? [[0, 1]] : [[1, 1]]; }
+    else if (eyes === 'wink') { const f = FACE[i ? 'happy' : 'normal']; cells = f[0]; col = f[1] === 'eye' ? eyeC : lineC; }
+    else { const f = FACE[eyes] || FACE.normal; cells = f[0]; col = f[1] === 'eye' ? eyeC : lineC; }
+    cells.forEach(([a, c]) => put(b, ex + a, ey + c, col));
+  });
+  if (blush && !soot) M.blush.forEach(([x, y]) => put(b, x, y, M.bl()));
+  return (momoCache[key] = outline(b, P.edge));
+};
+
+/* Clawd：Code 版尺子按 8.17 一格换成像素——壳 18×12，钳 3×3（齐壳中部），腿 2×3 踩在壳角下，眼 1×3 竖条 */
+const clawdCache = {};
+const clawd = (eyes = 'bar', lift = 0, blush = false, soot = false) => {
+  const key = eyes + lift + blush + soot; if (clawdCache[key]) return clawdCache[key];
+  const b = bm(24, 15), C = soot ? P.soot : P.clawd, Kk = soot ? P.p3 : P.clawdK;
+  rect(b, 3, 0, 18, 12, C);
+  rect(b, 0, 6 - lift, 3, 3, C); rect(b, 21, 6 - lift, 3, 3, C);   // 钳：要举就整块往上挪
+  [3, 6, 16, 19].forEach(x => rect(b, x, 12, 2, 3, C));
+  const E = {
+    bar: [[6, 3], [6, 4], [6, 5], [17, 3], [17, 4], [17, 5]],
+    shut: [[5, 4], [6, 4], [7, 4], [16, 4], [17, 4], [18, 4]],
+    smile: [[5, 5], [6, 4], [7, 5], [16, 5], [17, 4], [18, 5]],
+    squint: [[6, 3], [7, 4], [6, 5], [17, 3], [16, 4], [17, 5]],
+  };
+  (E[eyes] || E.bar).forEach(([x, y]) => put(b, x, y, Kk));
+  if (blush && !soot) { put(b, 3, 7, P.clawdBl); put(b, 4, 7, P.clawdBl); put(b, 19, 7, P.clawdBl); put(b, 20, 7, P.clawdBl); }
+  return (clawdCache[key] = outline(b, P.edge));
+};
+
+/* 小脸蛋：正圆纯色；两道反斜杠缝是挖空的洞（先描边、后挖缝，洞里透出后面的东西），右边那道窄三分之一 */
+const DOT_D = 15;
+const dotCache = {};
+const faceDot = (col, blink = 0) => {
+  const key = col + ':' + blink; if (dotCache[key]) return dotCache[key];
+  const D = DOT_D, r = D / 2, c = r, ball = bm(D, D);
+  for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) if ((x + .5 - c) ** 2 + (y + .5 - c) ** 2 <= (r - .15) ** 2) put(ball, x, y, col);
+  const b = outline(ball, P.edge);
+  if (blink < 1) {
+    const ang = 26.3 * Math.PI / 180, dx = -Math.sin(ang), dy = -Math.cos(ang);
+    const half = .418 * r / 2 * (blink ? .45 : 1);
+    for (const [ox, oy, hw] of [[.194, -.416, .097], [.626, -.497, .0645]]) {
+      const sx0 = c + ox * r, sy0 = c + oy * r;
+      for (let y = 0; y < D; y++) for (let x = 0; x < D; x++) {
+        let n = 0;
+        for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
+          const qx = x + (sx + .5) / 4 - sx0, qy = y + (sy + .5) / 4 - sy0;
+          const t = Math.max(-half, Math.min(half, qx * dx + qy * dy));
+          if ((qx - t * dx) ** 2 + (qy - t * dy) ** 2 <= (hw * r + .18) ** 2) n++;
+        }
+        if (n >= 7) put(b, x + 1, y + 1, 0);
+      }
+    }
+  }
+  return (dotCache[key] = b);
+};
+
+/* 困困宝：一只耳朵立着、一只耷拉着的薰衣草色兔兔，(´-ω-`)，在睡 */
+const kunbao = () => {
+  /* 困困宝：淡紫垂耳兔，一只耳朵竖着、一只耷拉；趴着睡，(´-ω-`) */
+  const b = fromGrid([
+    '..ee..............',
+    '.eKKe.............',
+    '.eKKe.............',
+    '.eKKe.............',
+    '.eKKe..eeee.......',
+    '.eeeeeeeKKKee.....',
+    'eeeeeeeeeeeeKe....',
+    'eeeeeeeeeeeee.e...',
+    'eeLLeeeeeLLeee....',
+    'eeeeweweweeeeee...',
+    'eeeeeweweeeeeeee..',
+    '.eeeeeeeeeeeeeeee.',
+    '..eeeeeeeeeeeeeee.',
+  ], { e: P.kun, K: P.kunE, L: P.kunK, w: P.kunK, b: P.kun });
+  return outline(b, P.edge);
+};
+
+/* ================= 字：封面上的「内有恶龙」、小号拉丁字母、「封」字印 ================= */
+[
+  // 门板：紫褐色的木头
+  ['wd0', '#140c16'], ['wd1', '#22141f'], ['wd2', '#33202c'], ['wd3', '#4a2f3b'], ['wd4', '#664350'], ['wd5', '#86606a'],
+  // 铁
+  ['ir0', '#0a0910'], ['ir1', '#1b1926'], ['ir2', '#34313f'], ['ir3', '#5d596b'], ['ir4', '#9a95a8'],
+  // 夜空
+  ['sk0', '#0a1030'], ['sk1', '#13205a'], ['sk2', '#24398a'], ['sk3', '#4a63b8'],
+  // 桌面
+  ['tb0', '#0d0b17'], ['tb1', '#14111f'],
+].forEach(([k, v]) => P[k] = hex(v));
+
+/* 12×12 的字，一笔一格宽 */
+const GLY = {
+  内: ['.....#......', '.....#......', '###########.', '#....#....#.', '#....#....#.', '#...#.#...#.', '#..#...#..#.', '#.#.....#.#.', '##.......##.', '#.........#.', '#.........#.', '#........##.'],
+  有: ['....#.......', '###########.', '...#........', '..#.######..', '.##.#....#..', '#...######..', '....#....#..', '....######..', '....#....#..', '....#....#..', '....#....#..', '....#...##..'],
+  恶: ['##########..', '...#..#.....', '.#.#..#.#...', '..##..##....', '...#..#.....', '##########..', '............', '.....#......', '.#.#..#..#..', '#..#.....#.#', '#..#........', '...######...'],
+  龙: ['....#...#...', '....#....#..', '###########.', '....#..#....', '...#...#..#.', '...#...#.#..', '..#....##...', '..#....#....', '.#.....#....', '#......#...#', '.......#...#', '........###.'],
+  封: ['..#.....#...', '..#.....#...', '#####...#...', '..#..######.', '..#.....#...', '#####.#.#...', '..#....##...', '..#.....#...', '..##....#...', '###.....#...', '.......##...', '............'],
+};
+const glyph = (b, ch, x, y, c, s = 1) => {
+  const g = GLY[ch]; if (!g) return;
+  g.forEach((r, j) => [...r].forEach((q, i) => { if (q === '#') rect(b, x + i * s, y + j * s, s, s, c); }));
+};
+
+/* 3×5 的拉丁字母 */
+const F35 = {
+  'A': '.#.#.#####.##.#',
+  'B': '##.#.###.#.###.',
+  'C': '.###..#..#...##',
+  'D': '##.#.##.##.###.',
+  'E': '####..##.#..###',
+  'F': '####..##.#..#..',
+  'G': '.###..#.##.#.##',
+  'H': '#.##.#####.##.#',
+  'I': '###.#..#..#.###',
+  'K': '#.##.###.#.##.#',
+  'L': '#..#..#..#..###',
+  'M': '#.########.##.#',
+  'N': '##.#.##.##.##.#',
+  'O': '.#.#.##.##.#.#.',
+  'P': '##.#.###.#..#..',
+  'R': '##.#.###.#.##.#',
+  'S': '.###...#...###.',
+  'T': '###.#..#..#..#.',
+  'U': '#.##.##.##.####',
+  'V': '#.##.##.##.#.#.',
+  'W': '#.##.########.#',
+  'Y': '#.##.#.#..#..#.',
+  '0': '####.##.##.####',
+  '1': '.#.##..#..#.###',
+  '2': '##...#.#.#..###',
+  '3': '##...#.#...###.',
+  '4': '#.##.####..#..#',
+  '5': '####..##...###.',
+  '6': '.###..####.####',
+  '7': '###..#.#..#..#.',
+  '8': '####.#####.####',
+  '9': '####.####..###.',
+  '!': '.#..#..#.....#.',
+  '?': '##...#.#.....#.',
+  '-': '......###......',
+  '.': '.............#.',
+  ':': '....#.....#....',
+  '×': '...#.#.#.#.#...',
+  '/': '..#..#.#.#..#..',
+};
+const text35 = (b, s, x, y, c) => {
+  for (const ch of s) {
+    const g = F35[ch];
+    if (g) for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (g[j * 3 + i] === '#') put(b, x + i, y + j, c);
+    x += ch === ' ' ? 3 : 4;
+  }
+  return x;
+};
+const w35 = s => [...s].reduce((a, ch) => a + (ch === ' ' ? 3 : 4), 0) - 1;
+
+/* 门口的脚垫：书合着才看得见；书一打开，那页纸正好盖在它上面 */
+const doormat = () => {
+  const w = 50, h = 13, b = bm(w + 6, h), R = rnd(31), base = mixc(P.red, P.k1, .5), dark = mixc(P.red, P.k1, .72);
+  for (let y = 1; y < h - 1; y += 2) { put(b, 0, y, P.band2); put(b, 1, y, P.band2); put(b, w + 4, y, P.band2); put(b, w + 5, y, P.band2); }
+  rect(b, 2, 0, w + 2, h, base);
+  for (let x = 2; x < w + 4; x++) { put(b, x, 0, dark); put(b, x, h - 1, dark); }
+  for (let y = 0; y < h; y++) { put(b, 2, y, dark); put(b, w + 3, y, dark); }
+  for (let x = 4; x < w + 2; x++) { put(b, x, 2, P.red); put(b, x, h - 3, P.red); }
+  for (let k = 0; k < 60; k++) put(b, 3 + R() * w | 0, 1 + R() * (h - 2) | 0, dark);
+  const t = 'GO AWAY', tw = w35(t), tx = 3 + (w - tw >> 1);
+  text35(b, t, tx, 4, P.p2);
+  for (let k = 0; k < 9; k++) { const x = tx + R() * tw | 0, y = 4 + R() * 5 | 0; if (get(b, x, y) === P.p2) put(b, x, y, P.p1); }
+  return b;
+};
+
+/* ================= 封面：一扇挂着牌子的门 ================= */
+const coverArt = () => {
+  const b = bm(CW, L), R = rnd(7);
+  // 木板：七块竖板，带木纹和节疤
+  for (let p = 0; p < 7; p++) {
+    const x0 = p * 20, tone = [P.wd2, P.wd3, P.wd2, P.wd3, P.wd2, P.wd3, P.wd2][p];
+    rect(b, x0, 0, 20, L, tone);
+    for (let y = 0; y < L; y++) {
+      put(b, x0, y, P.wd0); put(b, x0 + 1, y, P.wd1); put(b, x0 + 19, y, P.wd1);
+      if (y % 2 === 0) put(b, x0 + 2, y, mixc(tone, P.wd4, .35));
+    }
+    for (let g = 0; g < 7; g++) {
+      let gx = x0 + 4 + Math.floor(R() * 13), gy = Math.floor(R() * L);
+      const len = 8 + Math.floor(R() * 22), c = R() < .5 ? P.wd1 : mixc(tone, P.wd4, .5);
+      for (let k = 0; k < len; k++) { put(b, gx, gy + k, c); if (R() < .18) gx += R() < .5 ? -1 : 1; gx = Math.max(x0 + 3, Math.min(x0 + 18, gx)); }
+    }
+    const kx = x0 + 6 + Math.floor(R() * 8), ky = 30 + Math.floor(R() * 60);
+    ell(b, kx, ky, 2.2, 3.2, P.wd1); ell(b, kx, ky, 1.1, 1.7, P.wd0); put(b, kx - 2, ky - 3, P.wd4);
+  }
+  // 两道铁箍，铆钉
+  for (const by of [14, 100]) {
+    rect(b, 0, by, CW, 6, P.ir1); rect(b, 0, by, CW, 1, P.ir3); rect(b, 0, by + 1, CW, 1, P.ir2); rect(b, 0, by + 5, CW, 1, P.ir0);
+    for (let x = 6; x < CW; x += 16) { rect(b, x, by + 2, 2, 2, P.ir3); put(b, x, by + 2, P.ir4); put(b, x + 1, by + 3, P.ir1); }
+  }
+  // 门底下一圈被熏黑的边
+  for (let y = L - 9; y < L; y++) for (let x = 0; x < CW; x++) if ((y - (L - 9)) / 9 > thr(x, y) * .9 + .05) put(b, x, y, mixc(get(b, x, y), P.soot, .55));
+  // 三道爪痕（从右上往左下抓过去）
+  for (let k = 0; k < 3; k++) {
+    let x = 118 + k * 5, y = 60;
+    for (let i = 0; i < 26; i++) {
+      put(b, x, y, P.wd0); put(b, x + 1, y, P.wd5); if (i > 2 && i < 23) put(b, x - 1, y, P.wd1);
+      y++; if (i % 2) x--;
+    }
+  }
+  // 牌子：两根链子挂着一块旧木牌
+  const sx = 16, sy = 30, sw = 108, sh = 46;
+  for (const cx of [sx + 12, sx + sw - 13]) for (let y = 20; y < sy; y += 3) { rect(b, cx, y, 2, 2, P.ir3); put(b, cx, y + 2, P.ir1); put(b, cx + 1, y, P.ir4); }
+  rect(b, sx + 1, sy + 2, sw, sh, P.wd0);                                     // 牌子投在门上的影子
+  rect(b, sx, sy, sw, sh, P.p2); rect(b, sx + 1, sy + 1, sw - 2, sh - 2, P.p3);
+  for (let y = sy + 1; y < sy + sh - 1; y++) for (let x = sx + 1; x < sx + sw - 1; x++) {
+    if (R() < .05) put(b, x, y, P.p2);
+    if ((x + y * 3) % 23 === 0 && R() < .6) put(b, x, y, mixc(P.p3, P.p1, .4));
+  }
+  rect(b, sx, sy + sh - 1, sw, 1, P.p1); rect(b, sx + sw - 1, sy, 1, sh, P.p1);
+  // 牌角缺了一块，像被啃过
+  for (const [x, y] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [0, 2]]) put(b, sx + sw - 1 - x, sy + y, P.wd2);
+  put(b, sx + sw - 4, sy, P.p1); put(b, sx + sw - 3, sy + 1, P.p1); put(b, sx + sw - 2, sy + 2, P.p1); put(b, sx + sw - 1, sy + 3, P.p1);
+  for (const [x, y] of [[sx + 3, sy + 3], [sx + sw - 5, sy + 4], [sx + 3, sy + sh - 5], [sx + sw - 5, sy + sh - 5]]) { put(b, x, y, P.ir2); put(b, x + 1, y + 1, P.ir1); }
+  // 大字：内有恶龙，两倍大，红漆，下面一道暗影
+  const tx = sx + 7;
+  [...'内有恶龙'].forEach((ch, i) => { glyph(b, ch, tx + i * 25 + 1, sy + 6, P.f0, 2); glyph(b, ch, tx + i * 25, sy + 5, P.red, 2); });
+  // 红漆往下淌了几滴
+  for (const [x, len] of [[tx + 4, 4], [tx + 33, 3], [tx + 58, 5], [tx + 87, 2]]) for (let k = 0; k < len; k++) put(b, x, sy + 29 + k, k === len - 1 ? P.f0 : P.red);
+  const t1 = 'BEWARE OF DRAGON', t2 = 'DO NOT OPEN';
+  text35(b, t1, sx + (sw - w35(t1)) / 2 | 0, sy + 33, P.wd2);
+  text35(b, t2, sx + (sw - w35(t2)) / 2 | 0, sy + 39, P.red);
+  return b;
+};
+
+/* 门上的猫眼：圆洞，里面那只眼睛会眨、会跟着手指转 */
+const PEEP = { x: 70, y: 88 };     // 洞心（封面坐标）
+
+/* 红丝带：挂在封面顶上，往下拉就开门 */
+const ribbon = (len) => {
+  const b = bm(9, len + 4);
+  rect(b, 1, 0, 7, len, P.red); rect(b, 1, 0, 1, len, P.red2); rect(b, 7, 0, 1, len, P.f0);
+  for (let y = 2; y < len; y += 4) put(b, 4, y, P.red2);
+  // 燕尾
+  for (let k = 0; k < 4; k++) { rect(b, 1 + k, len + k, 3 - Math.min(k, 2), 1, P.red); rect(b, 5 - Math.min(k, 2) + k, len + k, 3 - Math.min(k, 2), 1, P.red); }
+  return outline(b, P.k0);
+};
+
+/* 「封」字印：红方块，字是挖白的 */
+const sealStamp = (big) => {
+  const s = big ? 2 : 1, n = 16 * s, b = bm(n, n);
+  rect(b, 0, 0, n, n, P.red);
+  rect(b, s, s, n - 2 * s, s, P.red2);
+  glyph(b, '封', 2 * s, 2 * s, P.p4, s);
+  // 印泥没按匀：边上缺几点
+  const R = rnd(big ? 5 : 3);
+  for (let i = 0; i < n * 2; i++) { const e = R() * 4 | 0, t = R() * n | 0; const [x, y] = [[t, 0], [n - 1, t], [t, n - 1], [0, t]][e]; put(b, x, y, 0); }
+  return b;
+};
+
+/* ================= 洞：后墙、石柱、金山、石笋、地面 ================= */
+const hash2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const vnoise = (x, y) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, s = t => t * t * (3 - 2 * t);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * s(xf) + (c - a) * s(yf) + (a - b - c + d) * s(xf) * s(yf);
+};
+const fbm = (x, y) => vnoise(x, y) * .55 + vnoise(x * 2.1 + 9, y * 2.1 + 3) * .3 + vnoise(x * 4.3 + 1, y * 4.3 + 7) * .15;
+// 三个颜色之间用 4×4 抖动过渡：t 从 0 到 1
+const ramp = (cs, t, x, y) => { t = Math.max(0, Math.min(.999, t)) * (cs.length - 1); const i = Math.floor(t); return (t - i) > thr(x, y) ? cs[Math.min(cs.length - 1, i + 1)] : cs[i]; };
+// 把已有的颜色往某个颜色推一点（抖动）
+const tint = (b, x, y, c, a) => { const o = get(b, x, y); if (o && a > thr(x, y)) put(b, x, y, c); };
+const glowOn = (b, x, y, c, a) => { const o = get(b, x, y); if (o) put(b, x, y, mixc(o, c, Math.min(1, a))); };
+
+const ROCK = () => [P.k1, P.k2, P.k3, P.k4, P.k5];
+const rockFill = (b, mask, seed, lift = 0) => {
+  const cs = ROCK();
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    if (!mask(x, y)) continue;
+    const n = fbm((x + seed) / 9, (y + seed * .7) / 7);
+    put(b, x, y, ramp(cs, n * .9 + lift, x, y));
+  }
+};
+
+/* 后墙：夜空从洞顶的大窟窿里漏进来 */
+const HOLE = { x: 72, y: 34, rx: 33, ry: 23 };
+const inHole = (x, y) => { const u = (x + .5 - HOLE.x) / HOLE.rx, v = (y + .5 - HOLE.y) / HOLE.ry; return u * u + v * v < 1 + (fbm(x / 5, y / 5) - .5) * .55; };
+const backdrop = () => {
+  const b = bm(CW, L), R = rnd(23);
+  rockFill(b, () => 1, 3, .02);
+  // 岩层：几道斜斜的暗纹
+  for (let k = 0; k < 7; k++) {
+    let y = 20 + k * 14 + (R() * 6 | 0);
+    for (let x = 0; x < CW; x++) { if (R() < .3) y += R() < .5 ? -1 : 1; if (!inHole(x, y) && R() < .8) { put(b, x, y, P.k1); if (R() < .5) put(b, x, y - 1, P.k4); } }
+  }
+  // 窟窿里：夜空、星星、月亮
+  const MO = { x: 90, y: 25, r: 13 };
+  for (let y = 0; y < L; y++) for (let x = 0; x < CW; x++) {
+    if (!inHole(x, y)) continue;
+    put(b, x, y, ramp([P.sk0, P.sk1, P.sk2], (y - 10) / 50, x, y));
+    const d = Math.hypot(x + .5 - MO.x, y + .5 - MO.y);
+    if (d < MO.r + 5 && d >= MO.r) tint(b, x, y, P.sk3, (MO.r + 5 - d) / 9);
+    if (d < MO.r) {
+      const sh = Math.hypot(x + .5 - MO.x - 5, y + .5 - MO.y + 3);
+      put(b, x, y, sh > MO.r - 1 ? P.moon2 : P.moon);
+      if (fbm(x / 3, y / 3) > .66) put(b, x, y, P.moon2);
+    }
+  }
+  for (let i = 0; i < 46; i++) {
+    const x = R() * CW | 0, y = R() * 60 | 0;
+    if (!inHole(x, y) || Math.hypot(x - MO.x, y - MO.y) < MO.r + 2) continue;
+    const c = R() < .3 ? P.star2 : P.star; put(b, x, y, c);
+    if (R() < .18 && inHole(x + 1, y) && inHole(x - 1, y)) { put(b, x + 1, y, mixc(c, P.sk1, .5)); put(b, x - 1, y, mixc(c, P.sk1, .5)); put(b, x, y + 1, mixc(c, P.sk1, .5)); put(b, x, y - 1, mixc(c, P.sk1, .5)); }
+  }
+  // 窟窿边：下沿被月光照亮，上沿压暗
+  const s0 = b.d.slice(), inS = (x, y) => x >= 0 && y >= 0 && x < CW && y < L && inHole(x, y);
+  for (let y = 0; y < L; y++) for (let x = 0; x < CW; x++) {
+    if (inS(x, y)) continue;
+    if (inS(x, y - 1) || inS(x - 1, y - 1) || inS(x + 1, y - 1)) put(b, x, y, P.k7);
+    else if (inS(x, y - 2)) put(b, x, y, P.k6);
+    else if (inS(x, y + 1) || inS(x, y + 2)) put(b, x, y, P.k0);
+    else if (inS(x - 1, y) || inS(x + 1, y)) put(b, x, y, P.k5);
+  }
+  // 月光：一道斜斜的光柱，淡淡地落到地上
+  for (let y = 46; y < L; y++) {
+    const t = (y - 46) / (L - 46), xa = 58 - t * 16, xb = 86 + t * 12;
+    for (let x = Math.floor(xa); x <= xb; x++) {
+      if (inS(x, y)) continue;
+      const edge = Math.min(1, Math.min(x - xa, xb - x) / 7);
+      const a = edge * (.34 - t * .16);
+      if (a > thr(x, y) * 1.3) put(b, x, y, mixc(get(b, x, y), P.k8, .4));
+    }
+  }
+  // 两边远处的小水晶，带一圈光
+  const crys = (cx, by, hgt, cA, cB, cC, cD, lean) => {
+    for (let y = by - hgt - 6; y < by + 3; y++) for (let x = cx - 12; x < cx + 12; x++) {
+      const d = Math.hypot((x - cx) / 1.3, y - (by - hgt / 2)); if (d < hgt) tint(b, x, y, mixc(get(b, x, y), cB, .5), (1 - d / hgt) * .7);
+    }
+    [[0, hgt, 3], [-4, hgt * .6, 2], [4, hgt * .7, 2], [-7, hgt * .35, 1.5], [7, hgt * .4, 1.5]].forEach(([dx, h, w]) => {
+      const x0 = cx + dx, tip = [x0 + lean * h / 6, by - h];
+      poly(b, [[x0 - w, by], [x0 + w, by], [x0 + w, by - h * .75], tip, [x0 - w, by - h * .75]], cB);
+      poly(b, [[x0 - w, by], [x0, by], [x0, by - h * .78], tip, [x0 - w, by - h * .75]], cC);
+      line(b, x0 - w, by - h * .75, tip[0], tip[1], cD);
+      put(b, Math.round(tip[0]), Math.round(tip[1]) + 1, cD);
+      rect(b, x0 - w, by - 1, 2 * w, 1, cA);
+    });
+  };
+  crys(10, 112, 16, P.t0, P.t1, P.t2, P.t3, -1);
+  crys(129, 110, 14, P.v0, P.v1, P.v2, P.v3, 1);
+  crys(40, 116, 7, P.t0, P.t1, P.t2, P.t3, 1);
+  // 洞顶垂下来的钟乳石
+  for (const [x, len] of [[6, 12], [15, 7], [24, 16], [33, 6], [46, 9], [104, 10], [113, 17], [122, 8], [131, 13], [138, 6]]) {
+    for (let j = 0; j < len; j++) {
+      const w = Math.max(0, Math.round((1 - j / len) * 3));
+      for (let i = -w; i <= w; i++) put(b, x + i, j, i === -w ? P.k6 : i === w ? P.k1 : P.k4);
+    }
+    put(b, x, len, P.k7);
+  }
+  // 墙根：越往下越暗，中间被金山的光烘暖
+  for (let y = 84; y < L; y++) for (let x = 0; x < CW; x++) {
+    const t = (y - 84) / (L - 84);
+    tint(b, x, y, P.k1, t * .55);
+    const g = Math.max(0, 1 - Math.hypot((x - 72) / 60, (y - 128) / 34));
+    if (g > 0) glowOn(b, x, y, P.g1, g * .55);
+  }
+  return b;
+};
+
+/* 刻在墙上的「正」字：封住一次，划一笔 */
+const tally = (b, n, x0, y0) => {
+  const c = P.k8, d = P.k1;
+  const strokes = [[0, 0, 6, 0], [3, 0, 3, 7], [3, 3, 6, 3], [1, 3, 1, 7], [0, 7, 7, 7]];
+  for (let i = 0; i < n; i++) {
+    const z = Math.floor(i / 5), k = i % 5, ox = x0 + (z % 3) * 9, oy = y0 + Math.floor(z / 3) * 10;
+    for (let q = 0; q <= k; q++) { const [a, bq, cq, dq] = strokes[q]; line(b, ox + a, oy + bq + 1, ox + cq, oy + dq + 1, d); line(b, ox + a, oy + bq, ox + cq, oy + dq, c); }
+  }
+};
+
+/* 后面两根石柱（离后墙一步） */
+const columns = () => {
+  const b = bm(CW, 96), R = rnd(5);
+  const edgeL = y => 16 + Math.sin(y / 9) * 3 + (y < 14 ? (14 - y) * 1.4 : 0) - (y > 80 ? (y - 80) * .5 : 0);
+  const edgeR = y => 124 - Math.sin(y / 8 + 1) * 3 - (y < 12 ? (12 - y) * 1.6 : 0) + (y > 82 ? (y - 82) * .5 : 0);
+  rockFill(b, (x, y) => x < edgeL(y) || x >= edgeR(y), 17, -.22);
+  for (let y = 0; y < b.h; y++) {
+    const a = Math.floor(edgeL(y)), c = Math.ceil(edgeR(y));
+    put(b, a - 1, y, P.k8); put(b, a - 2, y, P.k6);      // 朝里的一侧吃到月光
+    put(b, c, y, P.k7); put(b, c + 1, y, P.k5);
+  }
+  // 石柱上嵌的大水晶
+  const shard = (x0, by, h, w, lean, cs) => {
+    const tip = [x0 + lean, by - h];
+    poly(b, [[x0 - w, by], [x0 + w, by], [x0 + w, by - h * .7], tip, [x0 - w, by - h * .7]], cs[1]);
+    poly(b, [[x0 - w, by], [x0, by], [x0, by - h * .74], tip, [x0 - w, by - h * .7]], cs[2]);
+    line(b, x0 - w, by - h * .7, tip[0], tip[1], cs[3]);
+  };
+  [[6, 70, 13, 2.5, -3], [12, 74, 9, 2, 2], [3, 52, 7, 1.5, -2]].forEach(([x, y, h, w, l]) => shard(x, y, h, w, l, [P.t0, P.t1, P.t2, P.t3]));
+  [[132, 64, 14, 2.5, 3], [126, 70, 9, 2, -2], [136, 46, 6, 1.5, 2]].forEach(([x, y, h, w, l]) => shard(x, y, h, w, l, [P.v0, P.v1, P.v2, P.v3]));
+  // 水晶在石头上投的光
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < CW; x++) {
+    const a = Math.max(0, 1 - Math.hypot(x - 8, y - 64) / 18), c = Math.max(0, 1 - Math.hypot(x - 131, y - 58) / 18);
+    if (a > 0) glowOn(b, x, y, P.t1, a * .5);
+    if (c > 0) glowOn(b, x, y, P.v1, c * .5);
+  }
+  return b;
+};
+
+/* 金山：金币一层压一层，上面插着剑、躺着杯子和王冠 */
+const hoard = () => {
+  const b = bm(132, 48), R = rnd(31);
+  const top = x => 48 - (38 * Math.exp(-(((x - 66) / 44) ** 2)) + 6 * Math.exp(-(((x - 18) / 10) ** 2)) + 7 * Math.exp(-(((x - 114) / 11) ** 2))) - fbm(x / 4, 1) * 4;
+  for (let x = 0; x < b.w; x++) for (let y = Math.max(0, Math.floor(top(x))); y < b.h; y++) {
+    const d = y - top(x);
+    put(b, x, y, ramp([P.g5, P.g4, P.g3, P.g2, P.g1], d / 26 + fbm(x / 3, y / 3) * .25, x, y));
+  }
+  // 一枚一枚的金币：亮的上沿、暗的下沿
+  for (let i = 0; i < 260; i++) {
+    const x = R() * b.w | 0, y = R() * b.h | 0; if (!get(b, x, y) || y < top(x) + 1) continue;
+    const lit = 1 - y / b.h;
+    put(b, x, y, lit > .55 ? P.g6 : P.g5); put(b, x + 1, y, P.g4); put(b, x - 1, y + 1, P.g2); put(b, x, y + 1, P.g3); put(b, x + 1, y + 1, P.g2);
+  }
+  // 剑：斜插在左边
+  line(b, 30, 4, 38, 26, P.b2); line(b, 31, 4, 39, 26, P.b1); line(b, 29, 5, 37, 26, P.ir4);
+  rect(b, 26, 6, 9, 2, P.g3); put(b, 26, 6, P.g5); rect(b, 29, 1, 3, 5, P.w1); rect(b, 29, 0, 3, 1, P.ruby);
+  // 杯子：右边，倒着
+  poly(b, [[96, 10], [106, 10], [104, 18], [98, 18]], P.g4); rect(b, 100, 18, 2, 4, P.g3); rect(b, 97, 22, 8, 2, P.g3);
+  line(b, 97, 11, 105, 11, P.g6); put(b, 101, 14, P.ruby); put(b, 101, 13, P.ruby2);
+  // 王冠：顶上歪着
+  const cx = 60, cy = 12;
+  rect(b, cx, cy, 12, 4, P.g4); rect(b, cx, cy, 12, 1, P.g6);
+  [[0, 3], [5, 4], [10, 3]].forEach(([dx, h]) => { rect(b, cx + dx, cy - h, 2, h, P.g4); put(b, cx + dx, cy - h, P.g6); });
+  put(b, cx + 3, cy + 2, P.sap); put(b, cx + 8, cy + 2, P.emer);
+  // 散落的宝石
+  for (let i = 0; i < 18; i++) {
+    const x = 4 + R() * (b.w - 8) | 0, y = R() * b.h | 0; if (!get(b, x, y) || y < top(x) + 2) continue;
+    const g = [[P.ruby, P.ruby2], [P.sap, P.sap2], [P.emer, P.emer2]][i % 3];
+    put(b, x, y, g[0]); put(b, x + 1, y, g[0]); put(b, x, y + 1, g[0]); put(b, x + 1, y + 1, g[0]); put(b, x, y, g[1]);
+  }
+  // 顶上那一圈亮边（纸的切口）
+  for (let x = 0; x < b.w; x++) { const y = Math.ceil(top(x)); if (y >= 0 && y < b.h) put(b, x, y, P.g6); }
+  return b;
+};
+
+/* 中间一层：左边石笋丛（带个小骷髅），右边一小堆金币坡 */
+const midLeft = () => {
+  const b = bm(24, 40);
+  const spikes = [[5, 40, 34, 5], [13, 40, 24, 4], [19, 40, 14, 3]];
+  spikes.forEach(([x, by, h, w]) => { for (let j = 0; j < h; j++) { const ww = Math.max(0, Math.round(w * (1 - j / h) ** .8)); for (let i = -ww; i <= ww; i++) put(b, x + i, by - 1 - j, i <= -ww + 0 ? P.k7 : i >= ww ? P.k2 : P.k4); } put(b, x, by - h, P.k8); });
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) { const c = get(b, x, y); if (c === P.k4 && fbm(x / 2, y / 3) > .62) put(b, x, y, P.k5); }
+  // 小骷髅
+  const sk = fromGrid(['.bbbb.', 'bbbbbb', 'bkbbkb', 'bbbbbb', '.bkkb.', '.b.b..'], { b: P.b2, k: P.k0 });
+  blit(b, sk, 9, 33);
+  return b;
+};
+const coinPile = () => {
+  const b = bm(22, 40), R = rnd(41);
+  for (let x = 0; x < b.w; x++) {
+    const top = Math.round(40 - Math.min(38, 8 + x * 1.8 + Math.sin(x) * 1.5));
+    for (let y = Math.max(0, top); y < b.h; y++) put(b, x, y, ramp([P.g5, P.g4, P.g3, P.g2], (y - top) / 20 + fbm(x / 2, y / 2) * .3, x, y));
+    if (top >= 0) put(b, x, top, P.g6);
+  }
+  for (let i = 0; i < 40; i++) { const x = R() * b.w | 0, y = R() * b.h | 0; if (get(b, x, y) && get(b, x, y - 1)) { put(b, x, y, P.g6); put(b, x + 1, y + 1, P.g2); } }
+  return b;
+};
+
+/* 最前面一层：左边一根石笋，是一片能掀的纸；顶上粘着一截蜡烛 */
+const ROCKW = 24, ROCKH = 40;
+const rockFlap = () => {
+  const b = bm(ROCKW, ROCKH);
+  for (let j = 0; j < 34; j++) {
+    const w = 2 + 9.5 * (j / 34) ** .75, cx = 10 + Math.sin(j / 6) * 1.2;
+    for (let x = Math.floor(cx - w); x <= cx + w; x++) {
+      const e = (x - (cx - w)) / (2 * w);
+      put(b, x, ROCKH - 1 - j, e < .16 ? P.k7 : e > .8 ? P.k1 : (fbm(x / 2, j / 3) > .58 ? P.k3 : P.k2));
+    }
+  }
+  // 蜡烛：粘在石尖上，蜡油往下淌
+  rect(b, 8, 1, 4, 6, P.p3); rect(b, 8, 1, 1, 6, P.p4); rect(b, 11, 1, 1, 6, P.p2);
+  rect(b, 7, 6, 6, 2, P.p3); put(b, 7, 8, P.p3); put(b, 12, 9, P.p2); put(b, 12, 8, P.p3);
+  put(b, 10, 0, P.k0);
+  return b;
+};
+// 石笋那片纸的背面：白纸上印着一个「嘘」
+const rockBack = () => {
+  const f = rockFlap(), b = bm(ROCKW, ROCKH);
+  for (let k = 0; k < f.d.length; k++) if (f.d[k]) b.d[k] = P.p2;
+  for (let y = 0; y < ROCKH; y++) for (let x = 0; x < ROCKW; x++) if (get(b, x, y) && (!get(b, x - 1, y) || !get(b, x + 1, y))) put(b, x, y, P.p1);
+  text35(b, 'SHH', 6, 26, P.p0);
+  return b;
+};
+const CANDLE = { x: 10, y: -1 };     // 火苗在石笋图里的位置
+
+/* 地面：纸的里面印着洞底——碎石、零钱、月光一摊，六道拉条的槽 */
+const floorTex = (slots) => {
+  const b = bm(CW, FD), R = rnd(13);
+  for (let y = 0; y < FD; y++) for (let x = 0; x < CW; x++) {
+    const n = fbm(x / 8, y / 3.5);
+    put(b, x, y, ramp([P.k2, P.k3, P.k4, P.k5, P.k6], n * .7 + y / FD * .3 - .02, x, y));
+  }
+  // 月光落在地上的一摊
+  for (let y = 0; y < FD; y++) for (let x = 0; x < CW; x++) {
+    const d = Math.hypot((x - 74) / 34, (y - 14) / 12);
+    if (d < 1) tint(b, x, y, mixc(get(b, x, y), P.k9, .5), (1 - d) * .8);
+  }
+  // 金山那边漫过来的暖光
+  for (let y = 0; y < 22; y++) for (let x = 0; x < CW; x++) { const g = Math.max(0, 1 - Math.hypot((x - 70) / 64, y / 18)); if (g > 0) glowOn(b, x, y, P.g2, g * .5); }
+  // 裂缝
+  for (let k = 0; k < 6; k++) { let x = R() * CW | 0, y = R() * FD | 0; for (let i = 0; i < 14; i++) { put(b, x, y, P.k1); put(b, x, y + 1, P.k5); x += R() < .5 ? -1 : 1; y += R() < .3 ? 1 : 0; } }
+  // 零星的金币
+  for (let i = 0; i < 34; i++) {
+    const x = R() * CW | 0, y = R() * 30 | 0;
+    put(b, x, y, P.g4); put(b, x + 1, y, P.g3); if (R() < .4) put(b, x, y - 1, P.g6);
+  }
+  // 槽：拉条在纸底下拖着小萌物走
+  (slots || []).forEach(([x0, y0, x1, y1]) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let i = 0; i <= n; i++) { const x = Math.round(x0 + (x1 - x0) * i / n), y = Math.round(y0 + (y1 - y0) * i / n); put(b, x, y, P.k0); put(b, x + 1, y, P.k0); put(b, x, y + 1, P.k6); put(b, x + 1, y + 1, P.k6); }
+  });
+  // 前沿：纸的切口
+  for (let x = 0; x < CW; x++) { put(b, x, FD - 1, P.p1); put(b, x, FD - 2, mixc(get(b, x, FD - 2), P.p0, .5)); }
+  return b;
+};
+
+/* ================= 龙：一整张平行层；头、尾巴尖、脚趾、翅膀另外画，好让它们动 ================= */
+const DW = 136, DH = 76;             // 龙这一层的大小（龙自己的坐标：75 那一行贴地）
+const DX = 4;                         // 在卡片上的左边
+const tube = (b, pts, r0, r1, c) => {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, by - ay));
+    for (let k = 0; k <= n; k++) { const t = (i + k / n) / (pts.length - 1); const r = r0 + (r1 - r0) * t; ell(b, ax + (bx - ax) * k / n, ay + (by - ay) * k / n, r, r, c); }
+  }
+};
+// 鳞：一排排小弧，隔行错开半个
+const scaleAt = (x, y) => { const r = Math.floor(y / 4), xx = (x + (r % 2) * 3) % 6, yy = y % 4; return (yy === 0 && xx >= 1 && xx <= 4) || (yy === 1 && (xx === 0 || xx === 5)); };
+// 给一块剪影上色：底色、下半压暗、鳞、迎光的边（青）、贴地的一溜暖光（金山反上来的）
+const shadeMass = (m, o = {}) => {
+  const b = bm(m.w, m.h), at = (x, y) => (x < 0 || y < 0 || x >= m.w || y >= m.h) ? 0 : m.d[y * m.w + x];
+  for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
+    if (!at(x, y)) continue;
+    let yt = y; while (at(x, yt - 1)) yt--;
+    let yb = y; while (at(x, yb + 1)) yb++;
+    const t = (y - yt) / Math.max(1, yb - yt);
+    let c = P.d2;
+    if (t > .55 && (t - .55) / .45 > thr(x, y)) c = P.d1;
+    else if (t < .5 && scaleAt(x, y)) c = P.d3;
+    if (!at(x, y - 1)) c = P.d5;
+    else if (!at(x, y - 2) || !at(x - 1, y) || !at(x - 1, y - 1)) c = P.d4;
+    else if (!at(x + 1, y) && !at(x, y + 1)) c = P.d0;
+    if (o.floor && y >= o.floor - 3 && (y - o.floor + 4) / 4 > thr(x, y)) c = mixc(c, P.g2, .45);
+    put(b, x, y, c);
+  }
+  return b;
+};
+const spikeRow = (b, xs, topAt) => {
+  xs.forEach(([x, h, lean]) => {
+    const y0 = topAt(x); if (y0 < 0) return;
+    lean = lean === undefined ? .5 : lean;
+    for (let j = 0; j < h; j++) {
+      const w = Math.round((1 - j / h) * 2.5), cx = x + Math.round(lean * j);
+      for (let i = -w; i <= w; i++) put(b, cx + i, y0 - j + 1, i === -w ? P.w4 : i === w ? P.w1 : P.w3);
+    }
+    put(b, x + Math.round(lean * h), y0 - h + 1, P.w4);
+  });
+};
+const topOf = b => x => { for (let y = 0; y < b.h; y++) if (get(b, x, y)) return y; return -1; };
+const maskOf = (w, h, draw) => { const m = bm(w, h); draw(m); return m; };
+const outlined = (b, c = P.d0) => { const o = outline(b, c); return o; };
+
+const dragonBody = (folded = true) => {
+  const D = bm(DW, DH);
+  // 身子、脖子、后腿：一整块剪影
+  const mass = maskOf(DW, DH, m => {
+    ell(m, 94, 46, 35, 28, 1);
+    rect(m, 62, 62, 64, 14, 1);
+    tube(m, [[58, 64], [62, 52], [69, 40], [78, 32]], 11, 12, 1);
+    ell(m, 116, 52, 15, 17, 1);
+  });
+  blit(D, outlined(shadeMass(mass, { floor: 75 })), -1, -1);
+  // 后腿和身子之间、脖子和胸口之间：两道暗线
+  for (let a = -1.2; a < 1.1; a += .04) put(D, Math.round(116 + Math.cos(a + Math.PI) * 15), Math.round(52 + Math.sin(a + Math.PI) * 17), P.d0);
+  for (let t = 0; t <= 1; t += .02) { const x = 70 + t * 14, y = 52 + t * 12 - Math.sin(t * Math.PI) * 4; put(D, Math.round(x), Math.round(y), P.d0); }
+  // 肚皮：一片片金色的板，从胸口弯到后腿前面（尾巴在它下面贴地）
+  for (let x = 60; x < 106; x++) {
+    const c = Math.sin((x - 60) / 46 * Math.PI), yb = 69 - Math.round(c * 3), th = Math.round(5 + c * 6);
+    for (let j = 0; j < th; j++) {
+      const y = yb - j; if (!get(mass, x, y)) continue;
+      const plate = (j + 1) % 3 === 0;
+      put(D, x, y, j === th - 1 ? P.d0 : plate ? P.g1 : j < 2 ? P.g2 : (x + j) % 7 === 0 ? P.g5 : P.g4);
+    }
+  }
+  // 翅膀收在背上
+  const wing = maskOf(DW, DH, m => {
+    poly(m, [[78, 28], [92, 20], [110, 21], [124, 29], [122, 41], [114, 38], [107, 46], [99, 40], [91, 48], [84, 39]], P.w1);
+    poly(m, [[82, 30], [92, 23], [109, 24], [119, 30], [114, 35], [107, 42], [99, 37], [91, 44], [86, 37]], P.w2);
+    for (const [x0, y0, x1, y1] of [[93, 22, 90, 46], [105, 22, 106, 44], [116, 26, 121, 40]]) { line(m, x0, y0, x1, y1, P.w0); line(m, x0 + 1, y0 + 1, x1 + 1, y1 - 1, P.w3); }
+    line(m, 78, 28, 92, 20, P.b1); line(m, 92, 20, 110, 21, P.b1); line(m, 110, 21, 124, 29, P.b0);
+    line(m, 79, 27, 92, 19, P.b2); line(m, 93, 19, 109, 20, P.b2);
+    put(m, 92, 19, P.b2); put(m, 91, 18, P.b2);
+  });
+  if (folded) blit(D, outline(wing, P.d0), -1, -1);   // 翅膀张开的时候，背上这一对就不画了
+  // 背刺：脖子、背、屁股
+  const T = topOf(mass);
+  spikeRow(D, [[64, 6, .6], [69, 7, .6], [74, 8, .6], [80, 9, .5], [86, 8, .5], [113, 7, .4], [120, 7, .3], [126, 6, .3]], T);
+  // 尾巴：从屁股绕到前面，贴着地往左伸，越来越细
+  const tailM = maskOf(64, 40, m => tube(m, [[50, 2], [58, 12], [56, 24], [46, 31], [32, 34], [18, 34], [8, 33]], 8, 2.4, 1));
+  const tail = outlined(shadeMass(tailM, { floor: 36 }));
+  blit(D, tail, 75, 38);
+  spikeRow(D, [[127, 5, .8], [131, 5, .4], [121, 4, -.2]], x => { for (let y = 38; y < 75; y++) if (get(tailM, x - 76, y - 39)) return y; return -1; });
+  // 前爪：搁在下巴旁边
+  const pawM = maskOf(30, 14, m => { ell(m, 15, 8, 13, 6, 1); rect(m, 3, 8, 25, 6, 1); });
+  blit(D, outlined(shadeMass(pawM, { floor: 13 })), 50, 61);
+  return D;
+};
+
+/* 尾巴尖：梅子色的箭头 */
+const TIP = { x: 72, y: 65 };
+const tailTip = (st) => {
+  const b = bm(16, 13), up = st === 'up' ? 3 : st === 'swish' ? 1 : 0;
+  poly(b, [[15, 7 - up], [7, 1 - up], [0, 6 - up], [7, 11 - up], [10, 7 - up]], P.w3);
+  poly(b, [[14, 7 - up], [7, 2 - up], [2, 6 - up], [8, 7 - up]], P.w4);
+  line(b, 1, 6 - up, 11, 7 - up, P.w1);
+  return outline(b, P.d0);
+};
+
+/* 脚趾：三根，爪子是骨头色；被夹了会蜷起来 */
+const TOE = { x: 47, y: 67 };
+const toes = (st) => {
+  const b = bm(18, 10), curl = st === 'curl';
+  [[1, 0], [7, 1], [13, 2]].forEach(([x, dy]) => {
+    const y = 1 + dy - (curl ? 2 : 0);
+    rect(b, x + 1, y, 4, 4, P.d3); rect(b, x + 1, y, 4, 1, P.d5); put(b, x + 4, y + 3, P.d1);
+    if (curl) { put(b, x, y + 1, P.b2); put(b, x, y + 2, P.b2); put(b, x + 1, y + 4, P.d1); }
+    else { put(b, x, y + 2, P.b2); put(b, x - 1, y + 3, P.b2); put(b, x, y + 3, P.b1); put(b, x - 1, y + 4, P.b1); }
+  });
+  return outline(b, P.d0);
+};
+
+/* 头：脸朝左，下巴搁在地上 */
+const HEAD = { x: 12, y: 46 };       // 睡着时，头这张图左上角在龙身上的位置
+const HW = 56, HH = 30;
+const NOSE = { x: 4, y: 13 }, EYE = { x: 27, y: 14 }, NECK = { x: 42, y: 15 };
+const headCache = {};
+const dragonHead = (st = 'sleep', jaw = 0) => {
+  const key = st + ':' + jaw; if (headCache[key]) return headCache[key];
+  const b = bm(HW, HH + 8);
+  // 角：一长一短往后扫
+  const horn = bm(HW, HH);
+  poly(horn, [[38, 12], [43, 9], [49, 7], [53, 7], [47, 11], [43, 14]], P.b0); line(horn, 40, 11, 52, 7, P.b1);
+  poly(horn, [[32, 9], [35, 5], [40, 2], [46, 0], [50, 0], [44, 3], [39, 7], [37, 10]], P.b1);
+  line(horn, 33, 8, 47, 0, P.b2); line(horn, 34, 8, 40, 3, P.b2);
+  for (const [x, y] of [[37, 6], [41, 3], [44, 2]]) put(horn, x, y + 1, P.b0);
+  blit(b, outline(horn, P.d0), -1, -1);
+  // 耳鳍：三片梅子色往后支
+  const frill = bm(HW, HH);
+  for (const [bx, by, tx, ty] of [[42, 13, 52, 11], [43, 18, 54, 18], [40, 22, 50, 25]]) {
+    poly(frill, [[bx, by - 2], [tx, ty], [bx, by + 3]], P.w2); line(frill, bx, by - 2, tx, ty, P.w4); put(frill, tx, ty, P.w4);
+  }
+  blit(b, outline(frill, P.d0), -1, -1);
+  // 下巴（张嘴时往下掉）
+  const jawM = maskOf(40, 9, m => poly(m, [[1, 0], [33, 0], [38, 2], [35, 5], [29, 7], [6, 7], [2, 5]], 1));
+  const J = outlined(shadeMass(jawM, { floor: 8 }));
+  if (jaw > 0) {
+    for (let y = 21; y < 22 + jaw; y++) for (let x = 3; x < 34; x++) put(b, x, y, y < 22 ? P.f2 : y < 21 + jaw ? P.f4 : P.f3);
+    for (let x = 6; x < 31; x += 4) { put(b, x, 22, P.b2); put(b, x + 2, 20 + jaw, P.b2); }
+  }
+  blit(b, J, 1, 20 + jaw);
+  // 上半个头
+  const headM = maskOf(HW, HH, m => poly(m, [[1, 15], [2, 13], [5, 11], [9, 11], [12, 12], [17, 12], [21, 10], [25, 8], [31, 7], [37, 7], [42, 9], [45, 12], [46, 17], [44, 21], [33, 22], [3, 22], [1, 19]], 1));
+  const U = outlined(shadeMass(headM));
+  blit(b, U, -1, -1);
+  if (!jaw) for (let x = 2; x <= 31; x++) put(b, x, 21, P.d0);
+  // 眉骨：一道压下来的硬棱
+  const angry = st === 'awake' || st === 'roar';
+  for (let x = 19; x <= 34; x++) {
+    const lift = (x < 21 || x > 32) ? 1 : 0, ang = angry ? Math.max(0, Math.round((31 - x) / 5)) : 0;
+    const y = 9 + lift + ang;
+    put(b, x, y, P.d6); put(b, x, y + 1, P.d4); put(b, x, y + 2, P.d0);
+    if (!angry) put(b, x, y + 3, x > 21 && x < 33 ? P.d3 : P.d2);
+  }
+  // 鼻孔、鼻梁
+  put(b, NOSE.x, NOSE.y, P.d0); put(b, NOSE.x + 1, NOSE.y, P.d0); put(b, NOSE.x + 1, NOSE.y + 1, P.d1);
+  for (let x = 3; x <= 8; x++) put(b, x, 11, P.d6);
+  // 嘴角往上翘一点，像在偷笑；露一颗小牙
+  if (!jaw) { put(b, 32, 20, P.d0); put(b, 33, 19, P.d0); put(b, 9, 22, P.b2); put(b, 9, 23, P.b2); put(b, 10, 22, P.b1); }
+  // 眼睛
+  const ex = EYE.x, ey = EYE.y;
+  if (st === 'sleep' || st === 'twitch') {
+    put(b, ex - 3, ey, P.d0); for (let i = -2; i <= 2; i++) put(b, ex + i, ey + 1, P.d0); put(b, ex + 3, ey, P.d0);
+    for (let i = -2; i <= 2; i++) { put(b, ex + i, ey + 2, P.d3); put(b, ex + i, ey, P.d5); }
+    put(b, ex - 3, ey - 1, P.d5); put(b, ex + 3, ey - 1, P.d5); put(b, ex + 4, ey + 1, P.d0);
+    if (st === 'twitch') { put(b, ex - 4, ey - 1, P.d0); put(b, ex + 4, ey - 1, P.d0); }
+  } else if (st === 'squeeze') {
+    for (let i = -3; i <= 3; i++) put(b, ex + i, ey + (Math.abs(i) >= 2 ? 0 : 1), P.d0);
+    put(b, ex - 4, ey - 1, P.d0); put(b, ex + 4, ey - 1, P.d0);
+  } else {
+    const open = st === 'crack' ? 1 : st === 'peek' ? 2 : 3;
+    for (let j = 0; j < open; j++) for (let i = -3; i <= 3; i++) put(b, ex + i, ey + 1 - j, P.eye);
+    const px = ex + (st === 'peek' ? 1 : 0);
+    for (let j = 0; j < open; j++) put(b, px, ey + 1 - j, P.pupil);
+    if (open > 1) put(b, ex - 2, ey + 2 - open, P.eyeG);
+    for (let i = -3; i <= 3; i++) { put(b, ex + i, ey + 2, P.d0); put(b, ex + i, ey + 1 - open, P.d0); }
+    put(b, ex - 4, ey + 1, P.d0); put(b, ex + 4, ey + 1, P.d0); if (open > 1) { put(b, ex - 4, ey, P.d0); put(b, ex + 4, ey, P.d0); }
+  }
+  return (headCache[key] = b);
+};
+
+/* 张开的翅膀（醒了才看得见）：从背后滑出来 */
+const wingSpread = (flip) => {
+  const S = .8, q = pts => pts.map(([x, y]) => [x * S, y * S]), Q = v => v * S;
+  const b = bm(53, 42);
+  poly(b, q([[62, 32], [46, 9], [31, 2], [15, 0], [4, 6], [10, 15], [5, 25], [16, 27], [13, 38], [26, 35], [27, 48], [40, 41], [52, 46]]), P.w1);
+  poly(b, q([[60, 32], [46, 12], [31, 5], [16, 3], [8, 7], [13, 15], [9, 23], [18, 25], [16, 35], [27, 32], [29, 44], [40, 38], [50, 43]]), P.w2);
+  for (const [x, y] of [[10, 15], [16, 27], [26, 35], [40, 41]]) { line(b, Q(60), Q(32), Q(x), Q(y), P.w0); line(b, Q(59), Q(31) - 1, Q(x) + 1, Q(y) - 1, P.w3); }
+  line(b, Q(62), Q(32), Q(46), Q(9), P.b1); line(b, Q(46), Q(9), Q(15), 0, P.b1); line(b, Q(15), 0, Q(4), Q(6), P.b0);
+  line(b, Q(61), Q(31) - 1, Q(46), Q(8) - 1, P.b2);
+  put(b, 2, 5, P.b2); put(b, 1, 6, P.b2);
+  const o = outline(b, P.d0);
+  if (!flip) return o;
+  const f = bm(o.w, o.h); blit(f, o, 0, 0, true); return f;
+};
+const WINGL = wingSpread(false), WINGR = wingSpread(true);
+
+/* ================= 引擎：把一层层纸摆到屏幕上 ================= */
+const FB = new Uint32Array(W * H), IDB = new Uint8Array(W * H);
+let curId = 0;
+const ID = { back: 1, floor: 2, cover: 3, ribbon: 4, peep: 5, tab: 10, mo: 20, dragon: 30, head: 31, tip: 32, toe: 33, belly: 34, kun: 40, hoard: 41, rock: 42 };
+const pset = (x, y, c) => { if (x >= 0 && y >= 0 && x < W && y < H) { const i = y * W + x; FB[i] = c; IDB[i] = curId; } };
+const pget = (x, y) => (x >= 0 && y >= 0 && x < W && y < H) ? FB[y * W + x] : 0;
+// 贴一张图；fx 可以改颜色（比如熏黑、压暗）
+const fbBlit = (src, x, y, fx, flip) => {
+  x = Math.round(x); y = Math.round(y);
+  for (let j = 0; j < src.h; j++) {
+    const yy = y + j; if (yy < 0 || yy >= H) continue;
+    for (let i = 0; i < src.w; i++) {
+      const c = src.d[j * src.w + (flip ? src.w - 1 - i : i)]; if (!c) continue;
+      const xx = x + i; if (xx < 0 || xx >= W) continue;
+      const k = yy * W + xx; FB[k] = fx ? fx(c, i, j) : c; IDB[k] = curId;
+    }
+  }
+};
+// 立起来的纸片：底边在 yb，g 是每一格高在屏幕上占几行（负数朝上）
+const fbFlap = (src, x, yb, g, fx, flip) => {
+  x = Math.round(x);
+  const n = Math.abs(g * src.h); if (n < .5) return;
+  const dir = g < 0 ? -1 : 1;
+  for (let r = 0; r < Math.ceil(n); r++) {
+    const t = (r + .5) / Math.abs(g); if (t >= src.h) break;
+    const sj = src.h - 1 - Math.floor(t), yy = Math.round(yb) + dir * r;
+    if (yy < 0 || yy >= H) continue;
+    for (let i = 0; i < src.w; i++) {
+      const c = src.d[sj * src.w + (flip ? src.w - 1 - i : i)]; if (!c) continue;
+      const xx = x + i; if (xx < 0 || xx >= W) continue;
+      const k = yy * W + xx; FB[k] = fx ? fx(c, i, sj) : c; IDB[k] = curId;
+    }
+  }
+};
+// 往暗里压一块（抖动），a 是压多少
+const fbShade = (x0, y0, w, h, a, c = P.k0) => {
+  for (let y = Math.max(0, y0); y < Math.min(H, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(W, x0 + w); x++) {
+    const k = y * W + x; if (a > thr(x, y)) FB[k] = mixc(FB[k], c, .45);
+  }
+};
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/* 一层平行折的纸：一直正对着人，书开多大，它就跟着往前、往下挪 */
+const parPos = (s, x, V) => ({ yb: Math.round(Y0 + s * V.f), x: CX0 + x + V.sh(s * V.sp), z: s * V.sp });
+/* 一片会立起来的纸：u 从 0（平躺，朝书脊）到 1（立正） */
+const flapG = (u, V) => {
+  const a = u * Math.PI / 2, cu = Math.cos(a), su = Math.sin(a);
+  const dy = cu * -V.cp + su * V.sp, dz = cu * -V.sp + su * -V.cp;
+  return { g: -dy + K * dz, front: dy - K * dz > 0 };
+};
+
+const BG = new Uint32Array(W * H);
+const makeBG = () => {
+  // 书立在一张暗桌子上；桌面的左、右、下三边抖着没进夜色里
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let c = P.k1;
+    if (y >= Y0) { const a = Math.min(1, (H - 1 - y) / 24, Math.min(x, W - 1 - x) / 8); c = a > thr(x, y) ? P.tb1 : P.k1; }
+    BG[y * W + x] = c;
+  }
+};
+
+/* 地面（纸的里面）：一行一行往下铺 */
+const drawFloor = (tex, V, lit) => {
+  const y0 = Y0, y1 = Math.round(Y0 + L * V.f);
+  curId = ID.floor;
+  for (let yy = y0; yy < y1; yy++) {
+    const s = (yy + .5 - Y0) / V.f; if (s < 0 || s >= L) continue;
+    const tr = Math.min(FD - 1, Math.floor(s * K)), sx = CX0 + V.sh(s * V.sp);
+    for (let i = 0; i < CW; i++) { let c = tex.d[tr * CW + i]; if (lit < 1) c = mixc(c, P.k0, 1 - lit); pset(sx + i, yy, c); }
+  }
+  return y1;
+};
+/* 封面（纸的外面）：书合着的时候，它挡在最前面 */
+const drawCover = (tex, V, lit) => {
+  const y0 = Math.round(Y0 + L * V.f), y1 = Y0;
+  curId = ID.cover;
+  for (let yy = y0; yy < y1; yy++) {
+    const s = (yy + .5 - Y0) / V.f; if (s < 0 || s >= L) continue;
+    const tr = L - 1 - Math.floor(s), sx = CX0 + V.sh(s * V.sp);
+    for (let i = 0; i < CW; i++) { let c = tex.d[tr * CW + i]; if (lit < 1) c = mixc(c, P.k0, 1 - lit); pset(sx + i, yy, c); }
+  }
+  // 纸边：翻起来的时候看得见一道厚度
+  if (V.f > -.985) { const sx = CX0 + V.sh(L * V.sp); for (let i = 0; i < CW; i++) pset(sx + i, y0 - 1, P.p2); }
+  return y0;
+};
+
+/* ================= 一帧：把书、龙、小萌物、纸条、烟火摆上去 ================= */
+/* 六只小萌物：站位（前排中心 x）、拉到底时走到哪（x, s）、对龙干什么 */
+const CAST = [
+  { k: 'stash', name: 'StashYu', en: 'StashYu', x: 14, tx: 36, ts: 47, flip: true },
+  { k: 'violet', name: '小紫', en: 'Little Violet', x: 36, tx: 43, ts: 46 },
+  { k: 'clawd', name: 'Clawd', en: 'Clawd', x: 60, tx: 60, ts: 45 },
+  { k: 'pink', name: '小粉', en: 'Little Pink', x: 84, tx: 87, ts: 45 },
+  { k: 'fetch', name: 'FetchMo', en: 'FetchMo', x: 106, tx: 86, ts: 44 },
+  { k: 'black', name: '小黑', en: 'Little Black', x: 128, tx: 131, ts: 49 },
+];
+const S0 = 100;                       // 前排站在哪一格深
+const TAB0 = 11, TABP = 18;           // 纸条平时露多长，拉到底再长多少
+const SLOTS = CAST.map(c => [c.x, Math.round(S0 * K) - 1, c.tx, Math.round(c.ts * K) + 1]);
+
+/* 纸条上的小头像 */
+const MINI = {
+  stash: fromGrid(['s.....s', 'ss...ss', 'sssssss', 'sCdsdCs', 'sCCCCCs', '.sCCCs.'], { s: P.sM, C: P.sC, d: P.sD }),
+  violet: fromGrid(['.vvv.', 'vvvvv', 'vvvvv', 'vvvvv', '.vvv.'], { v: P.violet }),
+  clawd: fromGrid(['ccccccc', 'ckccckc', 'ccccccc', '.c.c.c.'], { c: P.clawd, k: P.clawdK }),
+  pink: fromGrid(['.ppp.', 'ppppp', 'ppppp', 'ppppp', '.ppp.'], { p: P.pink }),
+  fetch: fromGrid(['x.....x', 'xx...xx', 'mmmmmmm', 'mbmmmbm', 'mmmxmmm', '.mmmmm.'], { x: P.fX, m: P.fM, b: P.fE }),
+  black: fromGrid(['.kkk.', 'kkkkk', 'kkkkk', 'kkkkk', '.kkk.'], { k: P.black }),
+};
+const tabArt = (i, len, lit) => {
+  const b = bm(16, len), k = CAST[i].k, m = MINI[k];
+  rect(b, 1, 0, 14, len - 1, P.p3); rect(b, 2, len - 1, 12, 1, P.p3);
+  for (let y = 0; y < len; y++) { put(b, 1, y, P.p4); put(b, 14, y, P.p2); if (y < len - 1) put(b, 15, y, P.p1); }
+  rect(b, 0, 0, 16, 2, P.k0);                       // 从纸底下伸出来的那道缝
+  put(b, 1, len - 1, 0); put(b, 14, len - 1, P.p2);
+  const iy = Math.max(2, len - 10);
+  if (lit) { rect(b, 3, iy - 1, 10, m.h + 2, P.g5); }
+  blit(b, m, 8 - (m.w >> 1), iy + (6 - m.h >> 1));
+  // 往下拉的小箭头
+  const ay = len - 3; rect(b, 6, ay, 4, 1, P.p1); rect(b, 7, ay + 1, 2, 1, P.p1);
+  return outline(b, P.k0);
+};
+
+/* 小萌物这一帧长什么样 */
+const castSprite = (i, a) => {
+  const c = CAST[i], soot = a.soot;
+  if (c.k === 'stash') return momo('stash', a.tail || 'base', a.eyes || 'normal', !!a.blush, soot);
+  if (c.k === 'fetch') return momo('fetch', a.tail || 'base', a.eyes || 'normal', !!a.blush, soot);
+  if (c.k === 'clawd') return clawd(a.eyes || 'bar', a.lift || 0, !!a.blush, soot);
+  return faceDot(soot ? P.soot : P[c.k], a.blink || 0);
+};
+
+/* 龙这一帧：身子 + 可以动的部件；rear 从 0（睡）到 1（从书里窜出来） */
+const BODY = { b: null, bare: null };
+/* 脖子：一根纸弹簧。两条纸轮流对折，压扁了藏在身子里，一松就弹出来。
+   顺着一条 S 形的线一片片铺：靠喉咙那边是金色的板，背上是墨蓝的折页和梅子色的刺。 */
+const bez = (p0, p1, p2, p3, t) => { const u = 1 - t; return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]; };
+const drawNeck = (B, N, r, fire) => {
+  const len0 = Math.hypot(N[0] - B[0], N[1] - B[1]); if (len0 < 3) return;
+  const C1 = [B[0] - 14 * r, B[1] - len0 * .42], C2 = [N[0] + 15 * r, N[1] + len0 * .34];
+  // 先量一遍弧长
+  const n = Math.max(24, Math.round(len0 * 2.2)), pts = [];
+  let acc = 0, prev = bez(B, C1, C2, N, 0);
+  for (let k = 0; k <= n; k++) { const p = bez(B, C1, C2, N, k / n); acc += Math.hypot(p[0] - prev[0], p[1] - prev[1]); pts.push([p[0], p[1], acc]); prev = p; }
+  const tot = acc, fold = 6.5;
+  for (let k = 0; k < pts.length; k++) {
+    const [x, y, u] = pts[k], q = pts[Math.min(pts.length - 1, k + 1)], o = pts[Math.max(0, k - 1)];
+    let tx = q[0] - o[0], ty = q[1] - o[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    const nx = ty, ny = -tx;                       // 往上走的时候，这个方向朝左：喉咙那一侧
+    const t = u / tot, w = 6.6 - 2.2 * t;          // 根上粗，到头那儿细
+    for (let v = -w - .5; v <= w + .5; v += .5) {
+      const px = Math.round(x + nx * v), py = Math.round(y + ny * v), vv = v / w;
+      const seg = u / fold + .4 * vv, kf = Math.floor(seg), f = seg - kf, lit = !(kf & 1);
+      let c;
+      if (Math.abs(v) > w - .7) c = P.d0;
+      else if (f < .12) c = P.d0;                    // 折痕
+      else if (vv > .28) {                           // 喉咙：金板（脸朝左，喉咙在左边）
+        c = lit ? (vv > .7 ? P.g3 : P.g4) : P.g2;
+        if (fire > 0 && t < fire) c = lit ? (t > fire - .12 ? P.f5 : P.f4) : P.f2;
+      } else c = lit ? (vv < -.6 ? P.d5 : P.d3) : P.d1;  // 背上迎着月亮的一侧描亮
+      pset(px, py, c);
+    }
+    // 背上的刺：每隔一段一根
+    if (k % 18 === 9 && t < .9) {
+      for (let j = 1; j <= 4; j++) { const sx = Math.round(x - nx * (w + j - .5) + tx * (j * .6)), sy = Math.round(y - ny * (w + j - .5) + ty * (j * .6)); pset(sx, sy, j < 3 ? P.w2 : P.w3); if (j < 3) pset(sx + Math.round(tx), sy + Math.round(ty), P.w1); }
+    }
+  }
+};
+const drawDragon = (ox, oyTop, D) => {
+  // ox, oyTop：龙这张图左上角在屏幕上的位置；D：这一帧的状态
+  const r = Math.min(1.08, D.rear);
+  curId = ID.dragon;
+  if (D.wing > .02) {
+    // 翅膀从背后往上滑出来：先躲在身子后面，再升上去
+    const w = Math.min(1, D.wing), up = Math.round((1 - w) * 30);
+    fbBlit(WINGL, ox + 86 - WINGL.w + 4, oyTop + 4 - 26 + up);
+    fbBlit(WINGR, ox + 92 - 4, oyTop + 4 - 26 + up);
+  }
+  const glowFx = D.glow > 0 ? (c => (c === P.g4 || c === P.g3 || c === P.g2 || c === P.g5) ? mixc(c, D.glow > .5 ? P.f4 : P.f3, Math.min(1, D.glow * 1.2)) : c) : null;
+  fbBlit(D.wing > .3 ? BODY.bare : BODY.b, ox, oyTop + (D.press ? 1 : 0), glowFx);
+  // 头的位置：睡着搁在地上，醒了顺着脖子弹到书外面去
+  const hx = ox + HEAD.x + Math.round((18 + Math.sin(D.t / 420) * 3 * r) * r), hy = oyTop + HEAD.y + Math.round(-128 * r);
+  if (r > .03) drawNeck([ox + 66, oyTop + 47], [hx + NECK.x - 2, hy + NECK.y + 2], r, D.fire);
+  curId = ID.tip; fbBlit(tailTip(D.tip), ox + TIP.x, oyTop + TIP.y);
+  if (D.marks >= 1) fbBlit(BANDAGE, ox + TIP.x + 5, oyTop + TIP.y + 2 - (D.tip === 'up' ? 3 : D.tip === 'swish' ? 1 : 0));
+  curId = ID.toe; fbBlit(toes(D.toe), ox + TOE.x, oyTop + TOE.y);
+  if (D.marks >= 2) fbBlit(PLASTER, ox + TOE.x + 6, oyTop + TOE.y + 1 - (D.toe === 'curl' ? 2 : 0));
+  curId = ID.head;
+  fbBlit(dragonHead(D.head, D.jaw), hx, hy);
+  if (D.marks >= 3) fbBlit(NIGHTCAP, hx + 26, hy - 5);
+  if (D.marks >= 4) fbBlit(EARPLUG, hx + 42, hy + 17);
+  return { hx, hy, nose: [hx + NOSE.x, hy + NOSE.y], eye: [hx + EYE.x, hy + EYE.y], mouth: [hx + 6, hy + 23 + D.jaw] };
+};
+// 上一轮的伤：绷带、创可贴、睡帽、耳塞
+const BANDAGE = outline(fromGrid(['ww', 'wr', 'ww', 'ww'], { w: P.p4, r: P.red }), P.p1);
+const PLASTER = outline(fromGrid(['pppp', 'pqqp', 'pppp'], { p: P.p3, q: P.p2 }), P.p1);
+const NIGHTCAP = (() => { const b = fromGrid(['......ww', '.....cc.', '...cccc.', '..ccCcc.', '.cCccCc.', 'bbbbbbbb'], { c: P.cap, C: P.cap2, b: P.band, w: P.p4 }); return outline(b, P.d0); })();
+const EARPLUG = outline(fromGrid(['pp', 'pp'], { p: P.ruby2 }), P.d0);
+
+/* 粒子：烟、Z、鼻涕泡破了的水点、金币、火星、蝙蝠、纸屑 */
+const FX = [];
+const fx = (o) => { FX.push(Object.assign({ vx: 0, vy: 0, age: 0, life: 1000 }, o)); };
+const ZG = fromGrid(['ccc', '..c', '.c.', 'c..', 'ccc'], { c: 1 });
+const BAT = [fromGrid(['k...k', 'kk.kk', '.kek.', '..k..'], { k: P.k0, e: P.f3 }), fromGrid(['.....', 'kkkkk', '.kek.', '.....'], { k: P.k0, e: P.f3 })];
+const BATH = fromGrid(['.k.', 'kkk', 'kek', '.k.'], { k: P.k0, e: P.k6 });
+const drawFX = (dt) => {
+  curId = 0;
+  for (let n = FX.length - 1; n >= 0; n--) {
+    const p = FX[n]; p.age += dt;
+    if (p.age >= p.life) { FX.splice(n, 1); continue; }
+    const t = p.age / p.life;
+    p.x += p.vx * dt / 1000; p.y += p.vy * dt / 1000;
+    if (p.g) p.vy += p.g * dt / 1000;
+    if (p.floor !== undefined && p.y > p.floor) { p.y = p.floor; p.vy *= -.45; p.vx *= .7; if (Math.abs(p.vy) < 8) p.vy = 0; }
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (p.k === 'smoke') {
+      const r = p.r0 + (p.r1 - p.r0) * t, a = (1 - t) * (p.a || .8);
+      for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) {
+        if (i * i + j * j > r * r) continue;
+        if (a * (1 - (i * i + j * j) / (r * r + 1) * .6) > thr(x + i, y + j)) pset(x + i, y + j, j < 0 ? (p.c2 || P.smoke3) : (p.c || P.smoke2));
+      }
+    } else if (p.k === 'z') {
+      if ((1 - t) * 1.4 > thr(x, y)) for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (ZG.d[j * 3 + i]) pset(x + i, y + j, p.c || P.k9);
+    } else if (p.k === 'dot') {
+      if ((1 - t) * 1.6 > thr(x, y)) pset(x, y, p.c);
+    } else if (p.k === 'coin') {
+      pset(x, y, (Math.floor(p.age / 90) % 2) ? P.g6 : P.g4); pset(x + 1, y, P.g3);
+    } else if (p.k === 'bat') {
+      const f = BAT[Math.floor(p.age / 90) % 2]; fbBlit(f, x - 2, y - 2);
+    } else if (p.k === 'flame') {
+      // 喷出来的火：越飞越大，从白热烧到暗红
+      const r = p.r0 + (p.r1 - p.r0) * t, a = 1.5 * (1 - t * t);
+      const c1 = t < .2 ? P.f5 : t < .45 ? P.f4 : t < .7 ? P.f3 : P.f2, c2 = t < .2 ? P.f4 : t < .45 ? P.f3 : t < .7 ? P.f2 : P.f1;
+      for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) {
+        const d = (i * i + j * j) / (r * r + .01); if (d > 1) continue;
+        if (a * (1 - d * .7) > thr(x + i, y + j)) pset(x + i, y + j, d < .3 ? c1 : c2);
+      }
+    } else if (p.k === 'spr') {
+      fbBlit(p.b, x, y);
+    }
+  }
+};
+
+/* 火：一格一格往上烧的老办法 */
+const FIRE = new Uint8Array(W * H);
+let fireOn = 0;
+const FIRECOL = [0, P.f0, P.f0, P.f1, P.f1, P.f2, P.f2, P.f3, P.f3, P.f4, P.f5];
+const BURN = new Float32Array(W);   // 每一列地上还剩多少火
+const stepFire = (band, heat) => {
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W; x++) {
+    const s = FIRE[(y + 1) * W + x]; if (!s && !FIRE[y * W + x]) continue;
+    const r = Math.random() * 3 | 0, dx = Math.min(W - 1, Math.max(0, x - r + 1));
+    FIRE[y * W + dx] = Math.max(0, s - (Math.random() < .62 ? 1 : 0) - (Math.random() < .05 ? 2 : 0));
+  }
+  for (let x = 0; x < W; x++) FIRE[(H - 1) * W + x] = 0;
+  // 着火的那一道地面：一直往上添火
+  for (let x = 0; x < W; x++) if (BURN[x] > .02) for (let y = band - 2; y <= band; y++) if (y >= 0 && y < H) FIRE[y * W + x] = Math.min(36, Math.round(BURN[x] * heat * (.72 + .28 * Math.random())));
+};
+const drawFire = () => {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const h = FIRE[y * W + x]; if (!h) continue;
+    const v = Math.min(10, h / 3.6), i = Math.floor(v);
+    if (i <= 0) { if (v > thr(x, y)) pset(x, y, P.f0); continue; }
+    pset(x, y, (v - i) > thr(x, y) ? FIRECOL[Math.min(10, i + 1)] : FIRECOL[i]);
+  }
+};
+
+/* ================= 存档 ================= */
+const KEY = 'momo-neiyoulong-v1';
+const SV = (() => {
+  const d = { seals: 0, burns: 0, rounds: 0, found: false, en: false, help: false, snd: false, scorch: [], seen: 0 };
+  try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o === 'object') Object.assign(d, o); } catch (e) {}
+  if (!Array.isArray(d.scorch)) d.scorch = [];
+  return d;
+})();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) {} };
+
+/* ================= 这一刻的状态 ================= */
+const OPEN = Math.PI / 2, PXMAX = .12;
+const fOf = a => K * Math.sin(a) - Math.cos(a);
+const RR = Math.hypot(K, 1), PHI = Math.atan2(1, K);
+const psiOf = v => PHI + Math.asin(Math.max(-1, Math.min(1, v / RR)));
+const ease = t => t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+const G = {
+  t: 0, psi: 0, psiV: 0, goal: null, k: 60, z: .72, hist: [],
+  drag: null, px: 0, pxGoal: 0, pxHold: 0, hover: null,
+  mode: 'closed', anger: 0, done: [0, 0, 0, 0, 0, 0],
+  tabs: CAST.map(() => ({ pull: 0, held: false, out: 0, armed: true, auto: 0 })),
+  mo: CAST.map(() => ({ p: 0, act: null, at: 0, fired: {}, soot: false, blinkAt: 1500 + Math.random() * 3000, hopAt: -9999, sway: 0 })),
+  D: { rear: 0, rearV: 0, wing: 0, head: 'sleep', headUntil: 0, jaw: 0, tip: 'rest', tipUntil: 0, toe: 'rest', toeUntil: 0, press: 0, glow: 0, fire: 0, marks: 0, t: 0 },
+  rock: { d: 0, goal: 0, until: 0 },
+  climax: null, slam: null, burn: null, shake: 0, shakeAmp: 1,
+  bubble: { r: 0, pop: -9999 }, batsGone: false,
+  peep: { st: 'shut', until: 0, lx: 0, ly: 0, next: 4000 },
+  stamp: null, lastSeals: SV.seals, cap: null, capAt: 0, nextZ: 2000, nextSmoke: 0, nextKunZ: 3000, nextCrack: 0, nextSwish: 0,
+};
+G.D.marks = Math.min(4, SV.seals);
+
+/* ================= 文字：每一句都有中文，英文小字开着才显示 ================= */
+const say = (zh, en, hold) => { G.cap = { zh, en }; G.capAt = G.t; G.capHold = hold || 0; showCap(); };
+const ACT_LINES = [
+  ['StashYu 拿尾巴尖挠它的鼻孔。', 'StashYu tickles its nose with a tail tip.'],
+  ['小紫跳起来，把它的眼皮推开一条缝。', 'Little Violet jumps up and pushes an eyelid open.'],
+  ['Clawd 夹了一下它的脚趾。', 'Clawd pinches a toe.'],
+  ['小粉在它肚皮上蹦了三下。', 'Little Pink bounces on its belly. Three times.'],
+  ['FetchMo 咬了一口它的尾巴尖。', 'FetchMo bites the tip of its tail.'],
+  ['小黑从金币堆上滚下来，哗啦啦。', 'Little Black rolls down the coins. Clink, clink.'],
+];
+const ANGER_LINES = [
+  null,
+  ['龙咂了咂嘴，翻了半个身。', 'The dragon smacks its lips.'],
+  ['鼻孔里开始冒烟了。', 'Smoke comes out of its nose.'],
+  ['肚子里亮起一点火。', 'A little fire glows in its belly.'],
+  ['它在梦里嘟囔了一句。', 'It grumbles in its sleep.'],
+  ['眼皮一直在跳。还剩最后一只。', 'Its eyelid keeps twitching. One more to go.'],
+];
+const MARK_LINES = [
+  ['尾巴尖上缠了绷带。', 'There is a bandage on its tail tip.'],
+  ['脚趾上贴了一张创可贴。', 'There is a plaster on its toe.'],
+  ['它给自己戴上了睡帽。', 'It put on a nightcap.'],
+  ['它还塞上了耳塞。', 'Now it wears earplugs too.'],
+];
+
+/* ================= 声音：WebAudio 现场合成，默认关着 ================= */
+const AU = { c: null, m: null };
+const ac = () => {
+  if (!SV.snd) return null;
+  if (!AU.c) { try { const A = window.AudioContext || window.webkitAudioContext; AU.c = new A(); AU.m = AU.c.createGain(); AU.m.gain.value = .55; AU.m.connect(AU.c.destination); } catch (e) { return null; } }
+  if (AU.c.state === 'suspended') { try { AU.c.resume(); } catch (e) {} }
+  return AU.c;
+};
+const tone = (f, d, type = 'square', v = .15, slide = 0, w = 0) => {
+  const c = ac(); if (!c) return; const t = c.currentTime + w;
+  const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, f + slide), t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0008, t + d);
+  o.connect(g); g.connect(AU.m); o.start(t); o.stop(t + d + .02);
+};
+let NBUF = null;
+const noise = (d, v, f0, f1, w = 0, kind = 'bandpass') => {
+  const c = ac(); if (!c) return; const t = c.currentTime + w;
+  if (!NBUF) { NBUF = c.createBuffer(1, c.sampleRate, c.sampleRate); const a = NBUF.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; }
+  const s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = NBUF; s.loop = true; fl.type = kind; fl.Q.value = kind === 'bandpass' ? 1.2 : .7;
+  fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + d);
+  g.gain.setValueAtTime(.0008, t); g.gain.linearRampToValueAtTime(v, t + Math.min(.03, d / 4)); g.gain.exponentialRampToValueAtTime(.0008, t + d);
+  s.connect(fl); fl.connect(g); g.connect(AU.m); s.start(t); s.stop(t + d + .05);
+};
+const SFX = {
+  page: () => noise(.32, .22, 2600, 700),
+  thock: () => { tone(120, .14, 'sine', .45, -50); noise(.07, .16, 900, 400); },
+  tab: () => noise(.07, .1, 3200, 1800),
+  tickle: () => tone(1300 + Math.random() * 300, .04, 'square', .05, 300),
+  sneeze: () => { noise(.12, .18, 700, 1600); noise(.4, .32, 2400, 260, .16); tone(300, .2, 'square', .08, -200, .16); },
+  boing: () => tone(190, .22, 'square', .09, 380),
+  pinch: () => { tone(950, .04, 'square', .09); tone(1350, .05, 'square', .09, 0, .06); },
+  chomp: () => { noise(.06, .26, 900, 300); tone(170, .09, 'square', .12, -70); },
+  peek: () => tone(620, .12, 'triangle', .12, 260),
+  coins: () => { for (let k = 0; k < 9; k++) tone(1700 + Math.random() * 1400, .07, 'triangle', .06, 0, k * .05); },
+  pop: () => tone(1500, .05, 'sine', .14, -1000),
+  grr: () => { tone(62, .7, 'sawtooth', .12, -12); noise(.7, .12, 200, 120, 0, 'lowpass'); },
+  roar: () => { noise(1.2, .4, 500, 120, 0, 'lowpass'); tone(150, 1.1, 'sawtooth', .16, -90); tone(110, 1.1, 'square', .08, -60, .05); },
+  beat: () => { tone(58, .12, 'sine', .4, -10); tone(52, .12, 'sine', .3, -10, .16); },
+  slam: () => { tone(70, .45, 'sine', .7, -40); noise(.35, .45, 500, 90, 0, 'lowpass'); },
+  stamp: () => { tone(150, .1, 'square', .2, -90); noise(.06, .25, 1100, 600); },
+  fire: () => { noise(2.6, .5, 260, 1400, 0, 'lowpass'); noise(2.4, .2, 1800, 600, .1); },
+  found: () => [523, 659, 784, 1047].forEach((f, k) => tone(f, .18, 'triangle', .09, 0, k * .09)),
+  hop: () => tone(520, .07, 'square', .06, 240),
+  snore: () => noise(.9, .05, 180, 140, 0, 'lowpass'),
+};
+
+/* ================= 六只怎么闹 ================= */
+// 每一出：时长，和「这一刻长什么样」；ev(名字) 只会触发一次
+const ACTS = [
+  { dur: 1500, run(e, a, ev) {                                     // StashYu：尾巴尖挠鼻孔 → 阿嚏，被吹回去
+    if (e < 760) { a.tail = Math.floor(e / 110) % 2 ? 'tap' : 'base'; a.eyes = 'look'; if (Math.floor(e / 110) !== a._k) { a._k = Math.floor(e / 110); SFX.tickle(); } }
+    else { a.eyes = 'daze'; a.tail = 'droop'; a.yoff = e < 1000 ? Math.round(6 * Math.sin((e - 760) / 240 * Math.PI)) : 0; }
+    if (e > 260) ev('hold', () => { G.D.head = 'squeeze'; G.D.headUntil = G.t + 900; popBubble(); });
+    if (e > 760) ev('hit', () => { sneeze(); a.blow = 1; });
+  } },
+  { dur: 1400, run(e, a, ev) {                                     // 小紫：跳起来推眼皮
+    a.yoff = e < 760 ? Math.round(17 * Math.sin(e / 760 * Math.PI)) : 0;
+    a.blink = e > 300 && e < 520 ? 1 : 0;
+    if (e > 330) ev('hit', () => { G.D.head = 'peek'; G.D.headUntil = G.t + 1000; SFX.peek(); popBubble(); hit(1); });
+    if (e > 760) ev('land', () => SFX.hop());
+  } },
+  { dur: 1300, run(e, a, ev) {                                     // Clawd：举钳，夹两下
+    a.eyes = e < 1100 ? 'squint' : 'smile'; a.lift = e < 1150 ? ((e > 300 && e < 420) || (e > 650 && e < 770) ? 0 : 2) : 0;
+    if (e > 300) ev('p1', () => { SFX.pinch(); G.D.toe = 'curl'; G.D.toeUntil = G.t + 700; hit(2); });
+    if (e > 650) ev('p2', () => { SFX.pinch(); G.D.toe = 'curl'; G.D.toeUntil = G.t + 800; });
+  } },
+  { dur: 1450, run(e, a, ev) {                                     // 小粉：蹦三下
+    const k = Math.min(2, Math.floor(e / 430)), q = (e - k * 430) / 430;
+    a.yoff = e < 1290 ? Math.round(12 * Math.sin(Math.min(1, q) * Math.PI)) : 0;
+    a.blink = q > .9 || e > 1290 ? 1 : 0;
+    for (let n = 0; n < 3; n++) if (e > n * 430 + 400) ev('b' + n, () => { SFX.boing(); G.D.press = 220; popBubble(); if (n === 0) hit(3); });
+  } },
+  { dur: 1500, run(e, a, ev) {                                     // FetchMo：咬尾巴尖
+    if (e < 620) { a.eyes = 'strain'; a.tail = Math.floor(e / 90) % 2 ? 'flickA' : 'flickB'; }
+    else { a.eyes = 'daze'; a.tail = 'up'; a.yoff = e < 900 ? Math.round(5 * Math.sin((e - 620) / 280 * Math.PI)) : 0; }
+    if (e > 280) ev('hit', () => { SFX.chomp(); G.D.tip = 'up'; G.D.tipUntil = G.t + 650; hit(4); });
+    if (e > 930) ev('swish', () => { G.D.tip = 'swish'; G.D.tipUntil = G.t + 500; });
+  } },
+  { dur: 1900, run(e, a, ev) {                                     // 小黑：爬上金币堆，滚下来
+    if (e < 900) { const k = Math.floor(e / 300); a.yoff = k * 9 + Math.round(5 * Math.sin((e % 300) / 300 * Math.PI)); a.xoff = k; }
+    else { const q = Math.min(1, (e - 900) / 520); a.yoff = Math.round(27 * (1 - q)); a.xoff = Math.round(3 * (1 - q)) + (Math.floor(e / 70) % 2); a.blink = 1; }
+    if (e > 300) ev('h1', () => SFX.hop()); if (e > 600) ev('h2', () => SFX.hop());
+    if (e > 920) ev('hit', () => { avalanche(); hit(5); });
+  } },
+];
+
+/* 被闹了以后：越闹越生气，第六只闹完它就醒了 */
+const hit = (i) => {
+  if (G.mode !== 'open') return;
+  const first = !G.done[i];
+  G.done[i] = 1; G.anger = G.done.reduce((a, b) => a + b, 0);
+  say(ACT_LINES[i][0], ACT_LINES[i][1]);
+  if (!first) { puff(1); return; }
+  const n = G.anger;
+  if (n >= 6) { setTimeout(() => wake(), 700); return; }
+  setTimeout(() => {
+    if (G.mode !== 'open') return;
+    say(ANGER_LINES[n][0], ANGER_LINES[n][1]);
+    if (n === 1) { G.D.head = 'twitch'; G.D.headUntil = G.t + 600; puff(1); }
+    if (n === 4) { G.shake = 420; G.shakeAmp = 1; SFX.grr(); }
+    if (n === 5) { G.D.head = 'crack'; G.D.headUntil = G.t + 1100; SFX.grr(); }
+  }, 900);
+};
+const popBubble = () => { if (G.bubble.r > 1.5) { G.bubble.pop = G.t; SFX.pop(); } G.bubble.r = 0; };
+let NOSEAT = [0, 0], MOUTHAT = [0, 0], HEADAT = [0, 0];
+const puff = (n = 1, big = false) => {
+  for (let k = 0; k < n; k++) fx({ k: 'smoke', x: NOSEAT[0] - 1, y: NOSEAT[1], vx: -10 - Math.random() * 10, vy: -12 - Math.random() * 8, r0: big ? 2 : 1, r1: big ? 7 : 4, life: 900 + Math.random() * 400 });
+};
+const sneeze = () => {
+  SFX.sneeze(); G.D.head = 'squeeze'; G.D.headUntil = G.t + 500; G.shake = 160; G.shakeAmp = 1;
+  for (let k = 0; k < 7; k++) fx({ k: 'smoke', x: NOSEAT[0] - 2, y: NOSEAT[1] + 1, vx: -20 + Math.random() * 30, vy: 6 + Math.random() * 18, r0: 1, r1: 5 + Math.random() * 3, life: 700 + Math.random() * 300, a: .9 });
+  for (let k = 0; k < 6; k++) fx({ k: 'dot', x: NOSEAT[0], y: NOSEAT[1], vx: -30 + Math.random() * 60, vy: 10 + Math.random() * 30, life: 500, c: k % 2 ? P.f4 : P.t3 });
+  hit(0);
+};
+const avalanche = () => {
+  SFX.coins();
+  for (let k = 0; k < 26; k++) fx({ k: 'coin', x: CX0 + 124 + Math.random() * 14, y: 132 + Math.random() * 10, vx: -40 - Math.random() * 50, vy: -20 - Math.random() * 40, g: 260, floor: 168 + Math.random() * 14, life: 1400 + Math.random() * 800 });
+  G.D.head = 'twitch'; G.D.headUntil = G.t + 700; puff(2);
+};
+
+/* ================= 醒了：快合上 ================= */
+const wake = () => {
+  if (G.mode !== 'open') return;
+  G.mode = 'climax'; G.climax = { t0: G.t, dur: SV.help ? 8600 : 4300 };
+  G.tabs.forEach(t => { t.held = false; t.auto = 0; t.latch = false; });
+  if (G.drag && G.drag.kind === 'tab') G.drag = null;
+  G.mo.forEach(m => { m.act = null; m.blown = false; });
+  G.D.head = 'awake'; G.D.headUntil = 0; G.D.rearV = 4; G.shake = 700; G.shakeAmp = 2;
+  SFX.roar(); popBubble();
+  if (!G.batsGone) { G.batsGone = true; BATS.forEach(([x, y]) => fx({ k: 'bat', x: CX0 + x, y: Y0 - L + y, vx: (x < 70 ? -1 : 1) * (30 + Math.random() * 40), vy: -50 - Math.random() * 40, life: 2200 })); }
+  say('它醒了！快把书合上！', 'It is awake! Close the book!', 1);
+};
+const slam = () => {
+  G.mode = 'slam'; G.slam = { t0: G.t }; G.climax = null; G.psi = 0; G.psiV = 0; G.goal = null; G.drag = null;
+  G.shake = 380; G.shakeAmp = 2; SFX.slam();
+  for (let k = 0; k < 16; k++) { const x = CX0 + Math.random() * CW; fx({ k: 'smoke', x, y: Y0 - L - 1, vx: (x - CX0 - 70) * .4, vy: -14 - Math.random() * 16, r0: 1, r1: 4 + Math.random() * 3, life: 800 + Math.random() * 500 }); }
+  for (const sx of [CX0 - 1, CX0 + CW]) for (let k = 0; k < 6; k++) fx({ k: 'smoke', x: sx, y: Y0 - Math.random() * L, vx: (sx < 80 ? -1 : 1) * (10 + Math.random() * 14), vy: -6, r0: 1, r1: 4, life: 800 });
+  SV.seals++; SV.rounds++; save();
+  G.peep.st = 'angry'; G.peep.until = G.t + 1700;
+  G.stamp = { t0: G.t + 520, n: SV.seals };
+  resetRound();
+  say('啪！龙被夹回书里了。', 'Slam! The dragon is back in the book.');
+  setTimeout(() => { if (G.mode === 'slam') { G.mode = 'closed'; say('第 ' + SV.seals + ' 次封上。门上又多了一个红印。', 'Sealed. That makes ' + SV.seals + '.'); updateChips(); } }, 1500);
+};
+const fire = () => {
+  G.mode = 'fire'; G.burn = { t0: G.t }; G.climax = null; G.drag = null; G.goal = OPEN;
+  G.D.head = 'roar'; SFX.fire(); G.shake = 900; G.shakeAmp = 2;
+  say('……来不及了。', 'Too late...', 1);
+  SV.burns++;
+  const R = Math.random;
+  SV.scorch.push([10 + R() * 120 | 0, 30 + R() * 26 | 0, 5 + R() * 5 | 0]); if (SV.scorch.length > 6) SV.scorch.shift();
+  save(); rebuildFloor(); rebuildCover();
+};
+const resetRound = () => {
+  G.anger = 0; G.done = [0, 0, 0, 0, 0, 0];
+  G.D.rear = 0; G.D.rearV = 0; G.D.wing = 0; G.D.glow = 0; G.D.fire = 0; G.D.jaw = 0; G.D.head = 'sleep';
+  G.mo.forEach(m => { m.act = null; m.p = 0; m.soot = false; m.blown = false; });
+  G.tabs.forEach(t => { t.pull = 0; t.held = false; t.auto = 0; t.armed = true; t.latch = false; t.out = 0; });
+  FIRE.fill(0); BURN.fill(0); fireOn = 0;
+};
+
+const OPEN_LINES = [
+  ['龙还在睡。', 'The dragon is still asleep.'],
+  ['龙翻了个身，接着睡。', 'It rolls over and keeps sleeping.'],
+  ['它在梦里磨牙。', 'It grinds its teeth in its sleep.'],
+  ['金堆好像又高了一点。', 'The gold pile looks a little taller.'],
+  ['它的鼻涕泡又鼓起来了。', 'The snot bubble is growing again.'],
+];
+/* ================= 书：拖着走、松手弹到开或合 ================= */
+const settle = (goal, k = 60, z = .72) => { G.goal = goal; G.k = k; G.z = z; };
+const onArrive = (goal) => {
+  if (goal === OPEN) {
+    if (G.mode === 'closed') {
+      G.mode = 'open'; G.batsGone = false; SFX.thock();
+      G.D.marks = Math.min(4, SV.seals);
+      if (SV.seals > G.lastSeals && SV.seals <= 4) { const L1 = MARK_LINES[SV.seals - 1]; say(L1[0], L1[1]); }
+      else if (!SV.seen) say('龙睡着了。底下的纸条，一拉一只。', 'The dragon is asleep. Pull a tab below.');
+      else { const Q = OPEN_LINES[(SV.rounds + SV.burns) % OPEN_LINES.length]; say(Q[0], Q[1]); }
+      G.lastSeals = SV.seals; SV.seen = 1; save();
+    }
+  } else if (goal === 0) {
+    if (G.mode === 'climax') slam();
+    else if (G.mode === 'open') { G.mode = 'closed'; resetRound(); SFX.thock(); say('书合上了。门上的牌子还挂着。', 'The book is closed. The sign is still there.'); }
+  }
+};
+
+/* ================= 素材：一次画好 ================= */
+const BATS = [[45, 58], [53, 61], [95, 57], [102, 60]];
+const SEALAT = [[6, 80], [118, 80], [26, 84], [96, 84], [4, 102], [120, 102]];
+let MAT, BACK, BACKDYN, COL, HO, CP, RF, RFB, KB, COVER0, COVER, COVERDYN, FLOOR0, FLOOR, SEAL1, SEAL2, RIB;
+const scorchMark = (b, cx, cy, r, sq) => {
+  for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r * 1.6); x <= cx + r * 1.6; x++) {
+    const d = Math.hypot((x - cx) / 1.6, (y - cy) * (sq || 1)) / r + (fbm(x / 2, y / 2) - .5) * .5;
+    if (d < 1 && get(b, x, y)) put(b, x, y, d < .55 ? P.soot : (1 - d) * 2 > thr(x, y) ? P.soot : mixc(get(b, x, y), P.soot, .4));
+    if (d < .7 && hash2(x * 7, y * 3) > .93) put(b, x, y, P.f1);
+  }
+};
+const rebuildFloor = () => { FLOOR = clone(FLOOR0); SV.scorch.forEach(([x, y, r]) => scorchMark(FLOOR, x, y, r)); };
+const rebuildCover = (skipLast) => {
+  COVER = clone(COVER0);
+  SV.scorch.forEach(([x, , r], i) => scorchMark(COVER, x, L - 3 - (i % 3) * 3, r + 2, 1.4));
+  const n = Math.min(SEALAT.length, SV.seals - (skipLast ? 1 : 0));
+  for (let i = 0; i < n; i++) blit(COVER, SEAL1, SEALAT[i][0], SEALAT[i][1]);
+  COVERDYN = clone(COVER);
+};
+const rebuildBack = () => { BACKDYN = clone(BACK); tally(BACKDYN, Math.min(30, SV.seals), 24, 62); };
+// 洞顶窟窿里会眨的几颗星、偶尔一道流星
+const TWINK = [];
+const pickStars = () => {
+  const R = rnd(77);
+  for (let k = 0; k < 400 && TWINK.length < 7; k++) {
+    const x = 44 + R() * 56 | 0, y = 14 + R() * 38 | 0;
+    if (Math.hypot(x - 90, y - 25) < 17) continue;
+    if (![[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, c]) => inHole(x + a, y + c))) continue;
+    if (TWINK.some(([u, v]) => Math.abs(u - x) + Math.abs(v - y) < 7)) continue;
+    TWINK.push([x, y, R() * 6.28]);
+  }
+};
+const build = () => {
+  pickStars();
+  makeBG(); BACK = backdrop(); COL = columns(); HO = hoard(); BODY.b = dragonBody(true); BODY.bare = dragonBody(false); CP = coinPile(); RF = rockFlap(); RFB = rockBack(); KB = kunbao();
+  COVER0 = coverArt(); FLOOR0 = floorTex(SLOTS); SEAL1 = sealStamp(false); SEAL2 = sealStamp(true); RIB = ribbon(14); MAT = doormat();
+  rebuildFloor(); rebuildCover(); rebuildBack();
+};
+const ARROWD = fromGrid(['.ccc.', '.ccc.', 'ccccc', '.ccc.', '..c..'], { c: P.g5 });
+const ARROWU = fromGrid(['..c..', '.ccc.', 'ccccc', '.ccc.', '.ccc.'], { c: P.g5 });
+const FLAME = [fromGrid(['.y.', 'yoy', 'yoy', '.r.'], { y: P.f3, o: P.f5, r: P.f1 }), fromGrid(['..y', '.yy', 'yoy', '.r.'], { y: P.f3, o: P.f5, r: P.f1 }), fromGrid(['y..', 'yy.', 'yoy', '.r.'], { y: P.f3, o: P.f4, r: P.f1 })];
+
+/* ================= 每一帧的姿势 ================= */
+const poseOf = (i) => {
+  const m = G.mo[i], c = CAST[i], a = { soot: m.soot };
+  // 平时：眨眼、晃尾巴
+  const blink = G.t > m.blinkAt && G.t < m.blinkAt + 140;
+  if (G.t > m.blinkAt + 140) m.blinkAt = G.t + 1800 + Math.random() * 3800;
+  if (c.k === 'stash') { const q = Math.floor(G.t / 520 + i) % 8; a.tail = q === 2 ? 'swayIn' : q === 6 ? 'swayOut' : 'base'; if (blink) a.eyes = 'blink'; }
+  else if (c.k === 'fetch') { const q = Math.floor(G.t / 140) % 40; a.tail = q === 1 ? 'flickA' : q === 2 ? 'flickB' : 'base'; if (blink) a.eyes = 'blink'; }
+  else if (c.k === 'clawd') { if (blink) a.eyes = 'shut'; }
+  else { if (blink) a.blink = 1; a.xoff = Math.round(Math.sin(G.t / 700 + i * 2) * .6); }
+  // 被点了一下：蹦一下、开心
+  const h = G.t - m.hopAt;
+  if (h < 420) { a.yoff = Math.round(6 * Math.sin(h / 420 * Math.PI)); a.blush = true; if (c.k === 'clawd') a.eyes = 'smile'; else if (c.k === 'stash' || c.k === 'fetch') a.eyes = 'happy'; }
+  // 正在闹
+  if (m.act) {
+    const e = G.t - m.at, A = ACTS[i];
+    if (e > A.dur) { m.act = null; }
+    else { A.run(e, m.scr, (k, fn) => { if (!m.fired[k]) { m.fired[k] = 1; fn(); } }); Object.assign(a, m.scr); }
+  }
+  // 龙醒了：吓坏了
+  if (G.mode === 'fire' && m.soot) {
+    // 熏黑了：愣住
+    if (c.k === 'stash' || c.k === 'fetch') { a.eyes = 'daze'; a.tail = 'droop'; if (c.k === 'fetch') a.tail = 'base'; }
+    else if (c.k === 'clawd') { a.eyes = 'squint'; a.lift = 0; }
+    else a.blink = 1;
+  } else if (G.mode === 'climax' || G.mode === 'fire') {
+    if (c.k === 'stash' || c.k === 'fetch') { a.eyes = 'daze'; if (c.k === 'fetch') a.tail = 'up'; }
+    else if (c.k === 'clawd') { a.eyes = 'squint'; a.lift = 2; }
+    else { a.xoff = (Math.floor(G.t / 60) % 2) ? 1 : -1; a.blink = Math.floor(G.t / 400) % 3 === 0 ? 1 : 0; }
+  }
+  return a;
+};
+
+/* ================= 画一帧 ================= */
+let lastV = null;
+const frame = (dt) => {
+  const a = G.psi, sp = Math.sin(a), cp = Math.cos(a), f = K * sp - cp;
+  const V = { sp, cp, f, sh: z => Math.round(G.px * (z - ZF)) }; lastV = V;
+  FB.set(BG); IDB.fill(0);
+  const bx = CX0 + V.sh(0), by = Y0 - L;
+  curId = ID.back; fbBlit(BACKDYN, bx, by);
+  for (let x = 0; x < CW; x++) pset(bx + x, by - 1, x === 0 || x === CW - 1 ? P.p0 : P.p1);   // 后墙那页纸的上沿：一道纸的厚度
+  if (!G.batsGone) BATS.forEach(([x, y], i) => fbBlit(BATH, bx + x - 1, by + y + ((Math.floor(G.t / 1700) + i) % 7 === 0 ? 1 : 0)));
+  TWINK.forEach(([x, y, ph]) => {
+    const q = Math.sin(G.t / 700 + ph);
+    if (q > .5) pset(bx + x, by + y, P.star);
+    if (q > .88) for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pset(bx + x + a, by + y + c, P.star2);
+  });
+  { // 流星：十几秒一颗，只在窟窿里看得见
+    const e = G.t % 13000;
+    if (e < 420) {
+      const q = e / 420, x0 = 52 + (Math.floor(G.t / 13000) * 17) % 30, y0 = 14;
+      for (let k = 0; k < 5; k++) { const x = Math.round(x0 + (q * 30) - k), y = Math.round(y0 + (q * 30 - k) * .55); if (inHole(x, y) && Math.hypot(x - 90, y - 25) > 14) pset(bx + x, by + y, k ? P.star2 : P.star); }
+    }
+  }
+  const open = f >= 0, lit = .5 + .5 * Math.min(1, Math.max(0, f) / K);
+  { // 书压在桌上的那道影子
+    const fy = open ? Math.round(Y0 + L * f) : Y0;
+    for (let r = 0; r < 4; r++) for (let x = CX0 - 2; x < CX0 + CW + 2; x++) { const yy = fy + r; if (yy < H && (1 - r / 4) * .9 > thr(x, yy)) FB[yy * W + x] = mixc(FB[yy * W + x], P.k0, .6); }
+  }
+  curId = 0; fbBlit(MAT, CX0 + (CW - MAT.w >> 1), Y0 + 9);   // 桌上的脚垫（书开着时被地面那页纸盖住）
+  if (open) drawFloor(FLOOR, V, lit);
+  const shadow = (b, x, yb, w0, a0) => {
+    if (!open || f < .15) return;
+    for (let i = 0; i < b.w; i++) { if (!b.d[(b.h - 1) * b.w + i] && !b.d[(b.h - 2) * b.w + i]) continue; for (let r = 1; r <= 2; r++) { const xx = x + i, yy = yb + r; if (a0 / r > thr(xx, yy)) { const k = yy * W + xx; if (xx >= 0 && xx < W && yy < H) FB[k] = mixc(FB[k], P.k0, .5); } } }
+  };
+  const Ls = [];
+  Ls.push({ s: 12, d: () => { const p = parPos(12, 0, V); curId = ID.back; fbBlit(COL, p.x, p.yb - COL.h + 1); } });
+  Ls.push({ s: 24, d: () => { const p = parPos(24, 8, V); curId = ID.hoard; fbBlit(HO, p.x, p.yb - HO.h + 1); shadow(HO, p.x, p.yb, 0, .7); } });
+  Ls.push({ s: 38, d: () => {
+    const p = parPos(38, DX, V), top = p.yb - DH + 1;
+    const re = G.D.rear * smooth(.3, 1.25, G.psi), we = G.D.wing * smooth(.4, 1.3, G.psi);
+    const Dv = Object.assign({}, G.D, { rear: re, wing: we, t: G.t, press: G.D.press > 0 });
+    const out = drawDragon(p.x, top, Dv);
+    NOSEAT = out.nose; MOUTHAT = out.mouth; HEADAT = [out.hx, out.hy];
+    shadow(BODY.b, p.x, p.yb, 0, .8);
+    // 鼻涕泡：睡着的时候一鼓一鼓
+    if ((G.D.head === 'sleep' || G.D.head === 'twitch') && re < .05 && open) {
+      const r = G.bubble.r, cx = NOSEAT[0] - r - 1, cy = NOSEAT[1] + 1;
+      if (r >= 1.5) { curId = ID.head; for (let k = 0; k < 40; k++) { const t = k / 40 * Math.PI * 2, x = Math.round(cx + Math.cos(t) * r), y = Math.round(cy + Math.sin(t) * r); pset(x, y, P.t3); } pset(Math.round(cx - r * .45), Math.round(cy - r * .45), P.p4); }
+    }
+    const pe = G.t - G.bubble.pop; if (pe < 260) { curId = 0; for (const [dx, dy] of [[-4, -2], [-5, 1], [-2, -4], [-3, 3], [-6, -1]]) pset(Math.round(NOSEAT[0] + dx * (1 + pe / 130)), Math.round(NOSEAT[1] + dy * (1 + pe / 130)), P.t3); }
+  } });
+  Ls.push({ s: 46, d: () => { const p = parPos(46, 118, V); curId = ID.hoard; fbBlit(CP, p.x, p.yb - CP.h + 1); shadow(CP, p.x, p.yb, 0, .7); } });
+  Ls.push({ s: 60, d: () => { const p = parPos(60, 2, V); curId = ID.kun; fbBlit(KB, p.x, p.yb - KB.h + 1, null, true); } });
+  Ls.push({ s: 72, d: () => {
+    const u = smooth(1.12, 1.5, G.psi) + G.rock.d, fg = flapG(u, V), p = parPos(72, 0, V);
+    curId = ID.rock; fbFlap(fg.front ? RF : RFB, p.x, p.yb, fg.g);
+    if (u > .97 && u < 1.05 && open) { curId = ID.rock; fbBlit(FLAME[Math.floor(G.t / 120) % 3], p.x + CANDLE.x - 1, p.yb - ROCKH - 3); }
+  } });
+  CAST.forEach((c, i) => {
+    const m = G.mo[i], q = ease(Math.max(0, Math.min(1, m.p))), s = S0 + (c.ts - S0) * q;
+    Ls.push({ s, d: () => {
+      const a = poseOf(i), b = castSprite(i, a), cx = c.x + (c.tx - c.x) * q + (a.xoff || 0);
+      const u = smooth(1.2 + i * .03, 1.46 + i * .018, G.psi), fg = flapG(u, V), p = parPos(s, Math.round(cx - b.w / 2), V);
+      if (open && f > .2 && u > .9) { const w = Math.max(4, b.w - 6 - (a.yoff || 0) / 2); for (let k = 0; k < w; k++) { const xx = Math.round(p.x + b.w / 2 - w / 2 + k), yy = p.yb + 1; if (.75 > thr(xx, yy)) { const kk = yy * W + xx; if (xx >= 0 && xx < W) FB[kk] = mixc(FB[kk], P.k0, .55); } } }
+      curId = ID.mo + i; fbFlap(b, p.x, p.yb - (a.yoff || 0), fg.g, null, c.flip);
+    } });
+  });
+  Ls.sort((p, q) => p.s - q.s).forEach(l => l.d());
+  if (!open) {
+    // 门：门上的猫眼另外画
+    COVERDYN.d.set(COVER.d); drawPeep(COVERDYN);
+    const top = drawCover(COVERDYN, V, .62 + .38 * Math.min(1, -f));
+    curId = ID.ribbon; const rx = CX0 + 66 + V.sh(L * sp);
+    fbBlit(RIB, rx, top - 2);
+    if (SV.help && G.mode === 'closed' && f < -.95) fbBlit(ARROWD, rx + 12, top + 6 + Math.round(Math.abs(Math.sin(G.t / 260)) * 4));
+    if (G.stamp && G.t >= G.stamp.t0) drawStamp(V);
+    if (f < -.9 && G.mode !== 'slam') {
+      // 门缝里透出来的火光：一明一暗，像在喘气
+      curId = 0;
+      const br = Math.min(1, .5 + .22 * Math.sin(G.t / 950) + (G.peep.st === "angry" ? .45 : 0)), gy0 = Y0;
+      for (let x = CX0 + 2; x < CX0 + CW - 2; x++) if (br * (.62 + .38 * Math.sin(x * .7 + G.t / 260)) > thr(x, gy0)) pset(x, gy0, br > .8 ? P.f3 : P.f2);
+      for (let y = gy0 + 1; y < gy0 + 15; y++) for (let x = CX0 - 4; x < CX0 + CW + 4; x++) {
+        const gx = (x - (CX0 + CW / 2)) / (CW * .6), gy = (y - gy0) / 14, g = Math.max(0, 1 - gx * gx) * (1 - gy) * br;
+        if (g > thr(x, y) * 1.25) { const k = y * W + x; FB[k] = mixc(FB[k], P.f1, .16 + .22 * g); }
+      }
+    }
+  }
+  if (open) drawTabs(V);
+  drawFX(dt);
+  if (fireOn) drawFire();
+  if (SV.help && G.mode === 'climax') { curId = 0; const y = 186 - Math.round(Math.abs(Math.sin(G.t / 200)) * 8); fbBlit(ARROWU, W / 2 - 2, y); fbBlit(ARROWU, W / 2 - 22, y + 4); fbBlit(ARROWU, W / 2 + 18, y + 4); }
+};
+const drawTabs = (V) => {
+  const y0 = Math.round(Y0 + L * V.f), sx = CX0 + V.sh(L * V.sp);
+  G.tabs.forEach((t, i) => {
+    const len = Math.round(TAB0 * t.out + TABP * t.pull); if (len < 3) return;
+    const lit = SV.help && !G.done[i] && G.mode === 'open';
+    curId = ID.tab + i; fbBlit(tabArtC(i, len, lit), sx + CAST[i].x - 9, y0 - 1);
+    if (lit && t.pull < .05 && t.out > .9) fbBlit(ARROWD, sx + CAST[i].x - 3, y0 + len + 2 + Math.round(Math.abs(Math.sin(G.t / 240 + i)) * 2));
+  });
+};
+const tabCache = {};
+const tabArtC = (i, len, lit) => { const k = i + ':' + len + ':' + lit; return tabCache[k] || (tabCache[k] = tabArt(i, len, lit)); };
+/* 门上的猫眼 */
+const drawPeep = (b) => {
+  const { x, y } = PEEP, st = G.peep.st;
+  ell(b, x, y, 4.6, 4.6, P.ir1); ell(b, x, y, 3.6, 3.6, P.k0);
+  for (let k = 0; k < 6; k++) put(b, x + 2 + (k > 2 ? 1 : 0), y + 4 - k % 3, P.ir3);
+  if (st === 'shut') { for (let i = -2; i <= 2; i++) put(b, x + i, y, P.d2); put(b, x - 3, y - 1, P.d2); put(b, x + 3, y - 1, P.d2); for (let i = -2; i <= 2; i++) put(b, x + i, y + 1, P.d0); }
+  else {
+    const c = st === 'angry' ? P.f2 : P.eye;
+    ell(b, x, y, 3.2, 2.6, c); put(b, x - 2, y - 1, st === 'angry' ? P.f4 : P.eyeG);
+    const lx = Math.round(Math.max(-1.4, Math.min(1.4, G.peep.lx))), ly = Math.round(Math.max(-.6, Math.min(.6, G.peep.ly)));
+    for (let j = -1; j <= 1; j++) put(b, x + lx, y + j + ly, P.pupil);   // 竖着的一道缝，蛇一样
+    if (st === 'wide') { put(b, x + lx - 1, y + ly, P.pupil); put(b, x + lx + 1, y + ly, P.pupil); }
+  }
+};
+const drawStamp = (V) => {
+  const n = G.stamp.n, slot = SEALAT[Math.min(SEALAT.length, n) - 1] || SEALAT[0], e = G.t - G.stamp.t0;
+  const sx = CX0 + slot[0] + V.sh(0), sy = Y0 - L + slot[1];
+  curId = 0;
+  if (e < 280) { const q = e / 280, yy = sy - 8 - Math.round((1 - q * q) * 40); fbShade(sx - 6, sy - 6, 28, 28, .3 + q * .4); fbBlit(SEAL2, sx - 8, yy); }
+  else { G.stamp = null; SFX.stamp(); G.shake = 140; G.shakeAmp = 1; rebuildCover(); rebuildBack(); updateChips(); bumpSeal(); for (let k = 0; k < 8; k++) fx({ k: 'dot', x: sx + 8, y: sy + 8, vx: -40 + Math.random() * 80, vy: -40 + Math.random() * 60, life: 400, c: P.p3 }); }
+};
+
+/* ================= 每一帧往前走 ================= */
+const update = (dt) => {
+  G.t += dt; G.D.t = G.t;
+  // 书的开合
+  if (!(G.drag && G.drag.kind === 'book') && G.goal !== null) {
+    const k = G.k, c = 2 * G.z * Math.sqrt(k), h = dt / 1000;
+    G.psiV += (k * (G.goal - G.psi) - c * G.psiV) * h; G.psi += G.psiV * h;
+    if (G.psi < 0) { G.psi = 0; G.psiV = 0; }
+    if (G.psi > OPEN + .1) { G.psi = OPEN + .1; G.psiV = 0; }
+    if (Math.abs(G.goal - G.psi) < .003 && Math.abs(G.psiV) < .02) { G.psi = G.goal; G.psiV = 0; const g = G.goal; G.goal = null; onArrive(g); }
+    else if (G.goal === 0 && G.psi < .012) { G.psi = 0; G.psiV = 0; G.goal = null; onArrive(0); }
+  }
+  if (G.mode === 'climax' && G.psi < .035) slam();
+  // 歪头看
+  if (!(G.drag && G.drag.kind === 'look')) { if (G.t > G.pxHold) G.pxGoal = G.hover !== null ? G.hover : 0; G.px += (G.pxGoal - G.px) * Math.min(1, dt / 260); }
+  if (G.psi < 1.2) G.px *= .9;
+  // 纸条和小萌物
+  const canPull = G.mode === 'open';
+  G.tabs.forEach((t, i) => {
+    const m = G.mo[i];
+    const want = (G.mode === 'open' || G.mode === 'climax' || G.mode === 'fire') && G.psi > 1.48 ? 1 : 0;
+    const lag = want ? Math.max(0, (G.t - (t.outAt || 0)) - i * 70) : 1;
+    if (want && !t.outAt) t.outAt = G.t;
+    if (!want) t.outAt = 0;
+    if (lag > 0) t.out = Math.max(0, Math.min(1, t.out + (want ? 1 : -1) * dt / 180));
+    if (t.auto === 1) { t.pull = Math.min(1, t.pull + dt / 420); if (m.act) t.auto = 2; }
+    else if (t.auto === 2 && !m.act) t.auto = 0;
+    if (!canPull) { t.held = false; t.auto = 0; t.latch = false; }
+    // 拉到底就卡住：手松了，小萌物也会自己走过去，闹完才放回来
+    if (canPull && t.pull > .95 && t.armed && !m.act) { t.latch = true; t.armed = false; }
+    const busy = t.latch || (m.act && !m.blown);
+    if (!t.held && !t.auto) t.pull = Math.max(busy ? 1 : 0, t.pull - dt / (m.blown ? 60 : 200));
+    const goalP = G.mode === 'climax' || m.blown ? 0 : busy ? 1 : t.pull;
+    m.p += (goalP - m.p) * Math.min(1, dt / (G.mode === 'climax' ? 90 : m.blown ? 55 : 75));
+    if (t.latch && m.p > .9 && canPull) { t.latch = false; m.act = 1; m.at = G.t; m.fired = {}; m.scr = {}; m.blown = false; }
+    if (t.pull < .4 && !m.act && !t.latch) t.armed = true;
+    if (m.scr && m.scr.blow) { m.scr.blow = 0; m.blown = true; t.pull = 0; t.held = false; t.auto = 0; if (G.drag && G.drag.kind === 'tab' && G.drag.i === i) G.drag = null; }
+    if (!m.act) m.blown = false;
+  });
+  // 龙
+  const D = G.D;
+  if (D.headUntil && G.t > D.headUntil) { D.head = 'sleep'; D.headUntil = 0; }
+  if (D.tipUntil && G.t > D.tipUntil) { D.tip = 'rest'; D.tipUntil = 0; }
+  if (D.toeUntil && G.t > D.toeUntil) { D.toe = 'rest'; D.toeUntil = 0; }
+  D.press = Math.max(0, D.press - dt);
+  const rearGoal = (G.mode === 'climax' || (G.mode === 'fire' && G.t - G.burn.t0 < 3300)) ? 1 : 0;
+  { const k = 130, c = 2 * .42 * Math.sqrt(k), h = dt / 1000; D.rearV += (k * (rearGoal - D.rear) - c * D.rearV) * h; D.rear = Math.max(-.05, D.rear + D.rearV * h); }
+  D.wing += ((rearGoal ? 1 : 0) - D.wing) * Math.min(1, dt / (rearGoal ? 160 : 420));
+  if (G.mode === 'open' || G.mode === 'closed') {
+    D.glow = G.anger >= 3 ? .18 + .14 * Math.sin(G.t / 300) + (G.anger - 3) * .08 : Math.max(0, D.glow - dt / 900);
+    D.fire = 0; D.jaw = 0;
+    if (G.mode === 'open' && G.psi > 1.4) {
+      G.bubble.r = Math.min(4.2, G.bubble.r + dt / 900 * (1.1 + Math.sin(G.t / 500) * .9));
+      if (G.bubble.r >= 4.15) popBubble();
+      if (G.t > G.nextZ && D.head === 'sleep') { G.nextZ = G.t + 2300 + Math.random() * 900; fx({ k: 'z', x: HEADAT[0] + 30, y: HEADAT[1] - 2, vx: 6, vy: -9, life: 2200, c: P.k9 }); SFX.snore(); }
+      if (G.anger >= 2 && G.t > G.nextSmoke) { G.nextSmoke = G.t + 1300 + Math.random() * 700; puff(1); }
+      if (G.anger >= 3 && Math.random() < dt / 600) fx({ k: 'dot', x: CX0 + DX + 70 + Math.random() * 30, y: 156 + Math.random() * 6, vy: -16, vx: -3 + Math.random() * 6, life: 700, c: Math.random() < .5 ? P.f3 : P.f4 });
+      if (G.anger >= 4 && G.t > G.nextSwish) { G.nextSwish = G.t + 2600 + Math.random() * 1500; D.tip = 'swish'; D.tipUntil = G.t + 380; }
+      if (G.anger >= 5 && G.t > G.nextCrack && D.head === 'sleep') { G.nextCrack = G.t + 2400 + Math.random() * 1200; D.head = 'crack'; D.headUntil = G.t + 800; }
+      if (!G.rock.d && G.t > G.nextKunZ) { G.nextKunZ = G.t + 3800 + Math.random() * 2000; if (lastV) { const p = parPos(60, 2, lastV); fx({ k: 'z', x: p.x + 12, y: p.yb - 18, vx: 5, vy: -7, life: 2600, c: P.kun }); } }
+    }
+  }
+  // 醒了：肚子里的火一路往上烧到嗓子眼
+  if (G.mode === 'climax') {
+    const e = (G.t - G.climax.t0) / G.climax.dur;
+    D.glow = Math.min(1, .25 + e); D.fire = Math.max(0, Math.min(1, (e - .3) / .6));
+    D.head = e > .72 ? 'roar' : 'awake'; D.jaw = e > .8 ? Math.min(6, Math.round((e - .8) / .2 * 6)) : 0;
+    const beat = 640 - 380 * Math.min(1, e); if (G.t - (G.lastBeat || 0) > beat) { G.lastBeat = G.t; SFX.beat(); }
+    if (Math.random() < dt / 140) fx({ k: 'dot', x: MOUTHAT[0] + Math.random() * 20, y: MOUTHAT[1], vy: -20 - Math.random() * 20, vx: -10 + Math.random() * 20, life: 500, c: Math.random() < .5 ? P.f3 : P.f4 });
+    // 时间到：要是书已经在往上合了，宽限一小会儿
+    const closing = G.goal === 0 || (G.drag && G.drag.kind === 'book' && G.psi < 1.3);
+    if (e >= 1 && G.psi > .035 && (!closing || e >= 1.3)) { G.k = 60; G.z = .72; fire(); }
+  }
+  if (G.mode === 'fire') {
+    const e = G.t - G.burn.t0, B = G.burn;
+    D.head = e < 3300 ? 'roar' : 'sleep'; D.jaw = e < 2700 ? 7 : 0; D.glow = e < 2700 ? 1 : Math.max(0, D.glow - dt / 600); D.fire = D.glow;
+    fireOn = 1;
+    // 一口火从嘴里喷下来，从左扫到右，扫到哪儿，哪儿的地就烧起来
+    const band = lastV ? Math.round(Y0 + L * lastV.f) - 1 : FRONT - 1;
+    if (e < 2300) {
+      const q = Math.max(0, Math.min(1, (e - 150) / 1900)), tx = CX0 + 8 + q * (CW - 16), ty = band - 10;
+      B.tx = tx;
+      const [mx, my] = MOUTHAT;
+      for (let k = 0; k < 3; k++) {
+        if (Math.random() > dt / 9) continue;
+        const ang = Math.atan2(ty - my, tx - mx) + (Math.random() - .5) * .22, sp = 250 + Math.random() * 90, dist = Math.hypot(tx - mx, ty - my);
+        fx({ k: 'flame', x: mx - 2, y: my + 1, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, r0: 1, r1: 4 + Math.random() * 3, life: dist / sp * 1000 * (.9 + Math.random() * .25) });
+      }
+      if (e > 380) for (let x = Math.floor(tx - 11); x <= tx + 11; x++) if (x >= 0 && x < W) BURN[x] = Math.min(1, BURN[x] + dt / 140);
+    } else for (let x = 0; x < W; x++) BURN[x] *= Math.exp(-dt / (e < 2900 ? 900 : 380));
+    G.fireAcc = (G.fireAcc || 0) + dt;
+    while (G.fireAcc > 33) { G.fireAcc -= 33; stepFire(band, 36); }
+    // 火扫过谁，谁就黑了
+    CAST.forEach((c, i) => { const m = G.mo[i], x = Math.round(CX0 + c.x + (c.tx - c.x) * ease(Math.max(0, Math.min(1, m.p)))); if (!m.soot && BURN[x] > .55) { m.soot = true; if (lastV) { const p = parPos(S0, c.x, lastV); fx({ k: 'smoke', x: p.x, y: p.yb - 10, vx: 0, vy: -16, r0: 2, r1: 6, life: 900, a: .8 }); } } });
+    if (e > 2500 && !B.line) { B.line = 1; say('大家都熏黑了。小黑看不出区别。', 'Everyone is black with soot. Little Black looks the same.'); }
+    if (e > 3700) {
+      G.mode = 'open'; G.burn = null; G.anger = 0; G.done = [0, 0, 0, 0, 0, 0]; D.head = 'sleep'; D.glow = 0; D.fire = 0; D.jaw = 0;
+      G.tabs.forEach(t => { t.armed = true; }); puff(3, true); BURN.fill(0); updateChips();
+      for (let k = 0; k < 10; k++) fx({ k: 'smoke', x: CX0 + 10 + Math.random() * (CW - 20), y: band - 6 - Math.random() * 20, vx: -6 + Math.random() * 12, vy: -10 - Math.random() * 10, r0: 2, r1: 6 + Math.random() * 3, life: 1200 + Math.random() * 600, a: .7 });
+    }
+  } else if (fireOn) {
+    G.fireAcc = (G.fireAcc || 0) + dt;
+    while (G.fireAcc > 33) { G.fireAcc -= 33; stepFire(0, 0); }
+    let any = 0; for (let k = 0; k < FIRE.length; k += 5) if (FIRE[k]) { any = 1; break; } if (!any) fireOn = 0;
+  }
+  // 门缝底下偶尔冒一缕烟
+  if (G.mode === 'closed' && G.psi < .05 && G.t > (G.nextWisp || 0)) {
+    G.nextWisp = G.t + 4200 + Math.random() * 3800;
+    const x0 = CX0 + 14 + Math.random() * (CW - 28);
+    for (let k = 0; k < 3; k++) fx({ k: 'smoke', x: x0 + k * 3, y: Y0 - 1, vx: -5 + Math.random() * 10, vy: -7 - Math.random() * 6, r0: 1, r1: 3 + Math.random() * 2, life: 1500 + Math.random() * 700, a: .55, c: P.smoke, c2: P.smoke2 });
+  }
+  // 猫眼
+  if (G.mode === 'closed' || G.mode === 'slam') {
+    const pe = G.peep;
+    if (pe.st !== 'shut' && G.t > pe.until) pe.st = 'shut';
+    if (G.t > pe.next && pe.st === 'shut' && G.mode === 'closed') { pe.st = 'look'; pe.until = G.t + 1500; pe.next = G.t + 5200 + Math.random() * 5000; pe.lx = Math.random() * 3 - 1.5; pe.ly = 0; }
+  }
+  // 石笋那片纸：掀开一会儿，自己弹回去
+  const rk = G.rock; if (rk.goal && G.t > rk.until) rk.goal = 0;
+  rk.d += (rk.goal - rk.d) * Math.min(1, dt / 140); if (Math.abs(rk.goal - rk.d) < .01) rk.d = rk.goal;
+  G.shake = Math.max(0, G.shake - dt);
+};
+
+/* ================= 手指 ================= */
+const cv = document.getElementById('cv');
+const artCv = document.createElement('canvas'); artCv.width = W; artCv.height = H;
+const actx = artCv.getContext('2d'), dctx = cv.getContext('2d');
+const IMG = actx.createImageData(W, H), IMG32 = new Uint32Array(IMG.data.buffer);
+let SC = 1;
+const toArt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+const hitAt = (x, y) => { x = Math.floor(x); y = Math.floor(y); return (x >= 0 && y >= 0 && x < W && y < H) ? IDB[y * W + x] : 0; };
+const tabAt = (x, y) => {
+  if (!lastV || G.mode !== 'open') return -1;
+  const y0 = Math.round(Y0 + L * lastV.f), sx = CX0 + lastV.sh(L * lastV.sp);
+  for (let i = 0; i < 6; i++) { const t = G.tabs[i], len = TAB0 * t.out + TABP * t.pull; if (t.out < .5) continue; const x0 = sx + CAST[i].x - 10; if (x >= x0 - 1 && x <= x0 + 19 && y >= y0 - 3 && y <= y0 + len + 6) return i; }
+  return -1;
+};
+const bookGrab = (y, sGrab) => { G.drag = { kind: 'book', y0: y, v0: fOf(G.psi), s: sGrab, wasOpen: G.psi > 1.2 }; G.goal = null; G.psiV = 0; G.hist = [[G.t, G.psi]]; };
+cv.addEventListener('pointerdown', (e) => {
+  ac();
+  const [x, y] = toArt(e), id = hitAt(x, y);
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+  e.preventDefault();
+  G.down = { x, y, t: G.t, id, pid: e.pointerId, moved: 0 };
+  if (e.pointerType === 'mouse') cv.style.cursor = 'grabbing';
+  if (G.mode === 'fire' || G.mode === 'slam') { G.drag = null; return; }
+  const f = fOf(G.psi);
+  if (G.mode === 'closed' || (f < 0 && G.mode !== 'climax')) {
+    bookGrab(y, L); SFX.page();
+    if (G.mode === 'closed' && G.peep.st !== 'angry') { G.peep.st = 'wide'; G.peep.until = G.t + 900; G.peep.lx = 0; G.peep.ly = 1; }
+    return;
+  }
+  const ti = tabAt(x, y);
+  if (ti >= 0) { const t = G.tabs[ti]; t.held = true; t.auto = 0; G.drag = { kind: 'tab', i: ti, y0: y, p0: t.pull }; SFX.tab(); return; }
+  if (G.mode === 'climax') { const s = Math.max(40, Math.min(L, (y - Y0) / Math.max(.2, f))); bookGrab(y, s); return; }
+  G.drag = { kind: 'pending', x0: x, y0: y, px0: G.px, id };
+});
+window.addEventListener('pointermove', (e) => {
+  const [x, y] = toArt(e), d = G.drag;
+  if (!d) {
+    if (e.pointerType === 'mouse') {
+      // 鼠标指到什么，指针就变成什么样
+      const id = hitAt(x, y), cur = G.mode === 'fire' || G.mode === 'slam' ? 'default' : G.mode !== 'open' ? 'grab' : tabAt(x, y) >= 0 ? 'ns-resize' : (id >= ID.mo && id < ID.mo + 6) || id === ID.rock || (id === ID.kun && G.rock.d > .6) || (id >= ID.dragon && id <= ID.belly) ? 'pointer' : 'grab';
+      if (cv.style.cursor !== cur) cv.style.cursor = cur;
+    }
+    if (e.pointerType === 'mouse' && G.mode === 'open') { G.hover = -Math.max(-1, Math.min(1, (x - W / 2) / (W / 2))) * PXMAX * .8; }
+    if (e.pointerType === 'mouse' && G.mode === 'closed') { const ex = CX0 + PEEP.x, ey = Y0 - L + PEEP.y; G.peep.lx = (x - ex) / 12; G.peep.ly = (y - ey) / 12; if (Math.hypot(x - ex, y - ey) < 30 && G.peep.st === 'shut') { G.peep.st = 'look'; G.peep.until = G.t + 1200; } else if (G.peep.st === 'look') G.peep.until = Math.max(G.peep.until, G.t + 200); }
+    return;
+  }
+  if (G.down) G.down.moved = Math.max(G.down.moved, Math.hypot(x - G.down.x, y - G.down.y));
+  if (d.kind === 'book') {
+    const v = d.v0 + (y - d.y0) / d.s;
+    G.psi = Math.max(0, Math.min(OPEN, psiOf(Math.min(K, v))));
+    G.hist.push([G.t, G.psi]); if (G.hist.length > 6) G.hist.shift();
+    if (G.mode === 'climax' && G.psi < .035) slam();
+  } else if (d.kind === 'tab') {
+    const t = G.tabs[d.i]; const np = Math.max(0, Math.min(1, d.p0 + (y - d.y0) / TABP));
+    if (np > .95 && t.pull <= .95) SFX.tab(); t.pull = np;
+  } else if (d.kind === 'pending') {
+    const dx = x - d.x0, dy = y - d.y0;
+    if (Math.hypot(dx, dy) > 5) {
+      if (dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.2 && d.y0 > Y0) { const s = Math.max(40, Math.min(L, (d.y0 - Y0) / Math.max(.2, fOf(G.psi)))); bookGrab(d.y0, s); G.drag.y0 = d.y0; }
+      else { G.drag = { kind: 'look', x0: d.x0, px0: G.px }; }
+    }
+  } else if (d.kind === 'look') {
+    G.px = Math.max(-PXMAX, Math.min(PXMAX, d.px0 + (x - d.x0) * .0026)); G.pxGoal = G.px;
+  }
+});
+const endPtr = (e) => {
+  const d = G.drag, dn = G.down; G.drag = null; G.down = null;
+  if (!d) return;
+  if (d.kind === 'book') {
+    const h = G.hist, a = h[0], b = h[h.length - 1], vel = b && a && b[0] > a[0] ? (b[1] - a[1]) / ((b[0] - a[0]) / 1000) : 0;
+    const tap = dn && dn.moved < 3 && G.t - dn.t < 350;
+    let goal;
+    if (tap) goal = d.wasOpen ? (G.mode === 'climax' && SV.help ? 0 : OPEN) : OPEN;
+    else if (vel > 1.2) goal = OPEN; else if (vel < -1.2) goal = 0;
+    else goal = G.psi > (d.wasOpen ? 1.15 : .5) ? OPEN : 0;
+    if (G.mode === 'climax' && goal === 0) settle(0, 160, 1); else settle(goal, goal ? 60 : 90, goal ? .72 : 1);
+    G.psiV = vel;
+    if (tap && goal === OPEN && !d.wasOpen) SFX.page();
+  } else if (d.kind === 'tab') { G.tabs[d.i].held = false; }
+  else if (d.kind === 'look') { G.pxHold = G.t + 1600; }
+  else if (d.kind === 'pending') tapAt(d.x0, d.y0, d.id);
+};
+window.addEventListener('pointerup', endPtr);
+window.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') G.hover = null; });
+/* 点一下 */
+const tapAt = (x, y, id) => {
+  if (G.mode === 'climax') { if (SV.help) settle(0, 160, 1); return; }
+  if (id >= ID.mo && id < ID.mo + 6) { const i = id - ID.mo, m = G.mo[i]; if (!m.act) { m.hopAt = G.t; SFX.hop(); } return; }
+  if (id === ID.rock) { if (G.rock.goal) { G.rock.goal = 0; } else { G.rock.goal = 1; G.rock.until = G.t + 5200; SFX.page(); if (!SV.found) say('石头背面印着：SHH。后面好像有谁。', 'The back of the rock says: SHH. Someone is behind it.'); } return; }
+  if (id === ID.kun && G.rock.d > .6) { SFX.found(); const first = !SV.found; SV.found = true; save(); G.rock.until = G.t + 4000; say('是困困宝。整本书里，只有它没被吵醒。', 'It is Sleepy Bao. In the whole book, only it slept through.'); if (first) fx({ k: 'z', x: x, y: y - 6, vx: 4, vy: -8, life: 2000, c: P.kun }); return; }
+  if (id === ID.head || id === ID.dragon || id === ID.tip || id === ID.toe) { popBubble(); G.D.head = 'twitch'; G.D.headUntil = G.t + 500; say('它咕哝了一声，没醒。', 'It mumbles. Still asleep.'); return; }
+};
+/* 键盘 */
+window.addEventListener('keydown', (e) => {
+  if (document.querySelector && document.querySelector('.modal.on')) { if (e.key === 'Escape') closeModals(); return; }
+  const k = e.key;
+  if (k === ' ' || k === 'Enter') {
+    e.preventDefault && e.preventDefault(); ac();
+    if (G.mode === 'closed') { settle(OPEN); SFX.page(); }
+    else if (G.mode === 'open') settle(0, 90, 1);
+    else if (G.mode === 'climax') settle(0, 160, 1);
+  } else if (k >= '1' && k <= '6') { const i = +k - 1; if (G.mode === 'open' && !G.mo[i].act) G.tabs[i].auto = 1; }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { G.pxGoal = (k === 'ArrowLeft' ? 1 : -1) * PXMAX; G.pxHold = G.t + 1600; }
+  else if (k === 'e' || k === 'E') toggleEn(); else if (k === 'h' || k === 'H') toggleHelp();
+});
+
+/* ================= 页面上的字、按钮、菜单 ================= */
+const $ = id => document.getElementById(id);
+const capZh = $('capZh'), capEn = $('capEn'), capHint = $('capHint');
+const hintText = () => {
+  const fresh = !SV.rounds && !SV.burns;
+  if (!SV.help) {
+    // 头一回玩：只在最要紧的地方提一句
+    if (G.mode === 'closed' && !SV.seen) return '按住门，往下拉。';
+    if (G.mode === 'open' && fresh && !G.anger) return '拉一张纸条试试。';
+    if (G.mode === 'climax' && fresh) return '按住往上推，合上书！';
+    return '';
+  }
+  if (G.mode === 'closed') return '帮帮忙：按住门往下拉，或者点一下。';
+  if (G.mode === 'climax') return '帮帮忙：手指按住地面往上推；点一下也行。';
+  if (G.mode === 'open') { const n = 6 - G.anger; return n > 0 ? '帮帮忙：亮着的纸条往下拉到底。还剩 ' + n + ' 只没闹。' : ''; }
+  return '';
+};
+let lastHint = null;
+const showCap = () => {
+  if (G.cap) { capZh.textContent = G.cap.zh; capEn.textContent = G.cap.en; }
+  const h = hintText(); if (h !== lastHint) { lastHint = h; capHint.textContent = h; }
+};
+const updateChips = () => {
+  $('sealN').textContent = SV.seals;
+  $('bEn').setAttribute('aria-pressed', SV.en ? 'true' : 'false');
+  $('bHelp').setAttribute('aria-pressed', SV.help ? 'true' : 'false');
+  $('sndBtn').textContent = SV.snd ? '开着' : '关着'; $('sndBtn').setAttribute('aria-pressed', SV.snd ? 'true' : 'false');
+  document.body.classList.toggle('en-on', !!SV.en);
+  $('stSeal').textContent = SV.seals; $('stBurn').textContent = SV.burns;
+  $('stKun').textContent = SV.found ? '找到了：困困宝在石头后面睡觉。' : '还没找到。有一只，从头到尾都没被吵醒。';
+  showCap();
+};
+const bumpSeal = () => { const b = $('bSeal'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); };
+const toggleEn = () => { SV.en = !SV.en; save(); updateChips(); };
+const toggleHelp = () => { SV.help = !SV.help; save(); updateChips(); if (G.climax) G.climax.dur = Math.max(G.climax.dur, SV.help ? 8600 : 4300); };
+$('bEn').addEventListener('click', toggleEn);
+$('bHelp').addEventListener('click', toggleHelp);
+const closeModals = () => { ['mInfo', 'menu'].forEach(id => { const m = $(id); m.classList.remove('on'); m.setAttribute('aria-hidden', 'true'); }); $('bMenu').setAttribute('aria-expanded', 'false'); };
+const openModal = (id) => {
+  closeModals(); const m = $(id); m.classList.add('on'); m.setAttribute('aria-hidden', 'false'); updateChips();
+  if (id === 'menu') $('bMenu').setAttribute('aria-expanded', 'true');
+  const b = m.querySelector && m.querySelector('button'); if (b && b.focus) { try { b.focus({ preventScroll: true }); } catch (e) {} }
+};
+$('bMenu').addEventListener('click', (e) => { e.stopPropagation && e.stopPropagation(); const m = $('menu'); if (m.classList.contains('on')) closeModals(); else openModal('menu'); });
+$('brand').addEventListener('click', () => openModal('mInfo'));
+$('bSeal').addEventListener('click', () => openModal('mInfo'));
+$('mInfoBtn').addEventListener('click', () => openModal('mInfo'));
+$('sndBtn').addEventListener('click', () => { SV.snd = !SV.snd; save(); updateChips(); if (SV.snd) { ac(); SFX.peek(); } else if (AU.c) { try { AU.c.suspend(); } catch (e) {} } });
+let resetArm = 0;
+$('mReset').addEventListener('click', () => {
+  if (G.t - resetArm > 2500) { resetArm = G.t; $('mReset').textContent = '再点一下：真的从头来'; return; }
+  Object.assign(SV, { seals: 0, burns: 0, rounds: 0, found: false, scorch: [], seen: 0 }); save();
+  G.lastSeals = 0; G.D.marks = 0; rebuildFloor(); rebuildCover(); rebuildBack(); resetArm = 0; $('mReset').textContent = '把书收起来，从头来';
+  closeModals(); say('一本新书。门上的牌子还挂着。', 'A brand-new book. The sign is still on the door.'); updateChips();
+});
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeModals));
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', (e) => { if (e.target === m) closeModals(); }));
+
+/* ================= 画布大小：只按整数倍放大 ================= */
+const fit = () => {
+  const st = $('stage'), r = st.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  let s = Math.floor(Math.min(r.width * dpr / W, r.height * dpr / H)); if (s < 1) s = 1;
+  SC = s; cv.width = W * s; cv.height = H * s;
+  const cw = W * s / dpr, ch = H * s / dpr;
+  cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+  // 放在正中，而且落在整颗的屏幕像素上，不然一格会被劈成两半
+  cv.style.left = Math.max(0, Math.round((r.width - cw) / 2 * dpr) / dpr) + 'px';
+  cv.style.top = Math.max(0, Math.round((r.height - ch) / 2 * dpr) / dpr) + 'px';
+  dctx.imageSmoothingEnabled = false;
+};
+window.addEventListener('resize', fit);
+if (window.ResizeObserver) { try { new ResizeObserver(() => fit()).observe($('stage')); } catch (e) {} }
+window.addEventListener('orientationchange', () => setTimeout(fit, 120));
+
+/* ================= 开动 ================= */
+let lastT = null;
+const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const present = () => {
+  IMG32.set(FB); actx.putImageData(IMG, 0, 0);
+  dctx.imageSmoothingEnabled = false;
+  let ox = 0, oy = 0;
+  if (G.shake > 0 && !RM) { const a = G.shakeAmp || 1; ox = (Math.floor(G.t / 40) % 2 ? a : -a) * SC; oy = (Math.floor(G.t / 55) % 2 ? a : 0) * SC; }
+  dctx.fillStyle = '#0b0916'; dctx.fillRect(0, 0, cv.width, cv.height);
+  dctx.drawImage(artCv, 0, 0, W, H, ox, oy, W * SC, H * SC);
+};
+const tick = (now) => {
+  const dt = lastT === null ? 16 : Math.min(50, now - lastT); lastT = now;
+  update(dt); frame(dt); present();
+  if (G.t - (G.lastCap || 0) > 300) { G.lastCap = G.t; showCap(); }
+  requestAnimationFrame(tick);
+};
+build(); fit(); updateChips();
+say('门口挂着牌子：内有恶龙。', 'A sign on the door: BEWARE OF DRAGON.');
+requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
