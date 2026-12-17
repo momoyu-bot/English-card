@@ -39,7 +39,8 @@ function caption(c,a,lt){
    框按整句的大小先画好，打字的时候不跟着变宽。<br> 是换行。
    o.mood：'cross'（不高兴）框边一圈红、✦ 抖一下；'glad'（高兴）✦ 亮一圈金 */
 var GM_Y=18, GM_CPS=13, GM_FS=15;
-var GM_MOOD={};
+/* 说书的心情：GM_MOOD（sets.js 里定义）可以单句指定；「精彩！」（第五场 m_gm4）以后整条一直是暖金 */
+function gmWarm(c){ var mi=-1, ci=SCENES.indexOf(c.sc); SCENES.forEach(function(sc,i){ if(sc.id==='mei') mi=i; }); if(mi<0) return false; return ci>mi||(ci===mi&&c.t0>=cap('m_gm4').t0-1e-6); }
 function gmLine(c,a,lt){
   if(a<=0) return;
   ctx.setTransform(S,0,0,S,0,0); ctx.globalAlpha=clamp(a);
@@ -48,17 +49,17 @@ function gmLine(c,a,lt){
   var mw=0; ln.forEach(function(s){ mw=Math.max(mw,lsWidth(s,.4)); });
   if(mw>290){ fs=fs*290/mw; ctx.font='500 '+fs+'px '+fam; mw=290; }
   var lh=fs*1.55, bw=Math.max(mw,96)+32, bh=ln.length*lh+30, bx=180-bw/2, by=GM_Y;
-  var mood=GM_MOOD[c.id]||c.mood||'';
-  ctx.fillStyle='rgba(24,16,30,.78)'; ctx.beginPath(); roundPath(bx,by,bw,bh,12); ctx.fill();
+  var mood=GM_MOOD[c.id]||(gmWarm(c)?'glad':'');
+  ctx.fillStyle=mood==='glad'?'rgba(74,46,18,.84)':'rgba(24,16,30,.78)'; ctx.beginPath(); roundPath(bx,by,bw,bh,12); ctx.fill();
   ctx.lineWidth=1.2; ctx.strokeStyle=mood==='cross'?'rgba(232,84,84,.9)':mood==='glad'?'rgba(246,206,110,.95)':'rgba(214,190,255,.38)';
   ctx.beginPath(); roundPath(bx+.6,by+.6,bw-1.2,bh-1.2,11.4); ctx.stroke();
   /* ✦ 和「说书的」 */
   var u=lt-c.t0, jig=(mood==='cross'&&u<.5)?((Math.floor(u/.08)%2)?1.4:-1.4):0;
   var sx=bx+15+jig, sy=by+12, r=5.2, k=r*.32;
   if(mood==='glad'){ var gg=ctx.createRadialGradient(sx,sy,0,sx,sy,14); gg.addColorStop(0,'rgba(255,226,140,.7)'); gg.addColorStop(1,'rgba(255,226,140,0)'); ctx.fillStyle=gg; ctx.fillRect(sx-14,sy-14,28,28); }
-  ctx.fillStyle=mood==='cross'?'#FF8A7A':'#E9D3FF';
+  ctx.fillStyle=mood==='cross'?'#FF8A7A':mood==='glad'?'#FFD98A':'#E9D3FF';
   ctx.beginPath(); ctx.moveTo(sx,sy-r); ctx.lineTo(sx+k,sy-k); ctx.lineTo(sx+r,sy); ctx.lineTo(sx+k,sy+k); ctx.lineTo(sx,sy+r); ctx.lineTo(sx-k,sy+k); ctx.lineTo(sx-r,sy); ctx.lineTo(sx-k,sy-k); ctx.closePath(); ctx.fill();
-  ctx.font='600 10.5px '+SANS; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillStyle='rgba(233,211,255,.82)';
+  ctx.font='600 10.5px '+SANS; ctx.textAlign='left'; ctx.textBaseline='middle'; ctx.fillStyle=mood==='glad'?'rgba(255,224,160,.9)':'rgba(233,211,255,.82)';
   ctx.fillText('说书的',sx+10,sy+.5);
   /* 正文：打到第几个字 */
   ctx.font='500 '+fs+'px '+fam; ctx.fillStyle='#FFF4E2';

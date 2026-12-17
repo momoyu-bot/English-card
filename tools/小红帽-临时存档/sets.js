@@ -13,6 +13,8 @@ var RED='#D8303B', RED_D='#A21E2A', RED_L='#F25A5F';
 var TEAL='#2EA3C9', TEAL_D='#1E77A0', TEAL_L='#86D6EE';
 var WOOD='#8B5A36', WOOD_D='#5D3A21', WOOD_L='#B47D4D';
 var GOLD='#F2C14E', AMBER='#F5A54A';
+/* 说书的那条：单句指定心情（render.js 的 gmLine 用） */
+var GM_MOOD={};
 
 /* ---------- 一条路径：在世界坐标里描一圈（poly 那种，不填） ---------- */
 function pathW(pts){ ctx.moveTo(pts[0],pts[1]); for(var i=2;i<pts.length;i+=2) ctx.lineTo(pts[i],pts[i+1]); ctx.closePath(); }
@@ -595,3 +597,133 @@ function moundW(x,y,s,a,k){ s=s||1; k=k===undefined?1:k; if(k<=0) return; ell(x,
 function medalW(x,y,s,a){ s=s||1; poly([x-4*s,y-12*s, x,y-4*s, x+4*s,y-12*s],'#3E7FCF',a); dot(x,y,5.2*s,FLAGY,a); dot(x,y,3.4*s,'#FFE69A',a); star4(x,y,2.6*s,'#C99A2A',a); }
 /* 青鸟头上扣的小红兜帽（bluebirdW 画完再画；跟 bluebirdW 同样的 x, y, s, flip, upside） */
 function birdHoodW(x,y,s,o,a){ o=o||{}; s=s||1; inLocal(x,y,s,!!o.flip,(o.upside?Math.PI:0)+(o.look||0)*Math.PI/180,function(c){ c.fillStyle=HOOD; c.beginPath(); c.arc(0,-2,12.4,Math.PI*1.02,Math.PI*1.98); c.lineTo(9,-4); c.quadraticCurveTo(0,-9,-9,-4); c.closePath(); c.fill(); c.beginPath(); c.moveTo(-8,-10); c.lineTo(-15,-16); c.lineTo(-5,-12); c.closePath(); c.fill(); c.fillStyle=HOOD_L; c.fillRect(-6,-12,6,1.6); },a); }
+
+/* ======================================================================
+   第二批：拍摄本（有道理）里要用到的
+   ====================================================================== */
+/* Clawd 尺子上的一点 → 世界坐标；整只压扁拉长（sx/sy）、背抻长、腿抻长都算进去（不转的时候） */
+function clP(P,O,X0,Y0){
+  var o=O.cl||{}, k=clK(o), wd=Math.max(0,o.wide||0), up=clawdUp(o), fl=clamp(o.flop||0)*21, sh=fl-up,
+      sx=o.sx===undefined?1:o.sx, sy=o.sy===undefined?1:o.sy, cxD=118+wd/2;
+  return [P.cl[0]+(X0+(X0>=118?wd:0)-cxD)*k*sx, P.cl[1]+(Y0+sh-169)*k*sy];
+}
+/* Clawd 的眼罩：一条黑布横着蒙住两道竖条眼睛（尺子上 y 76～100），右边打个结；up：往上推到额头（0～1） */
+function clBlindW(P,O,a,up){
+  var k=clK(O.cl||{})*((O.cl&&O.cl.sx)||1), ky=clK(O.cl||{})*((O.cl&&O.cl.sy)||1), dy=-(up||0)*24*ky;
+  var p0=clP(P,O,42,76), p1=clP(P,O,193,76);
+  R(p0[0],p0[1]+dy,p1[0]-p0[0],24*ky,'#241B2C',a); R(p0[0],p0[1]+dy+5*ky,p1[0]-p0[0],4*ky,'#3F3450',a);
+  R(p1[0],p0[1]+dy+4*ky,9*k,8*ky,'#241B2C',a); R(p1[0]+5*k,p0[1]+dy+10*ky,7*k,12*ky,'#241B2C',a);
+}
+/* Clawd 的耳罩：两团粉色毛球扣在壳顶左右两个角上，一道弧从壳顶上连过去（它本来就没有耳朵） */
+function clMuffW(P,O,a){
+  var k=clK(O.cl||{}), l=clP(P,O,48,54), r=clP(P,O,187,54), top=clP(P,O,118,50);
+  worldT(); ctx.globalAlpha=clamp((a===undefined?1:a)*A); ctx.strokeStyle='#C23A45'; ctx.lineWidth=7*k; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(l[0],l[1]); ctx.quadraticCurveTo(top[0],top[1]-40*k,r[0],r[1]); ctx.stroke(); ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+  [l,r].forEach(function(p){ dots([[p[0],p[1],11*k],[p[0]-6*k,p[1]-5*k,7*k],[p[0]+6*k,p[1]+5*k,7*k],[p[0]+5*k,p[1]-6*k,6*k],[p[0]-5*k,p[1]+6*k,6*k]],'#F7B8CF',a); });
+}
+/* 桌布：一件红斗篷铺在 Clawd 扁平的壳顶上，只盖到眼睛上面（尺子上 y 50～74），两边垂下来一点，下摆一圈波浪 */
+function tableclothW(P,O,a){
+  var k=clK(O.cl||{}), l=clP(P,O,34,48), r=clP(P,O,201,48), b=clP(P,O,118,74)[1], pts=[l[0],l[1]];
+  pts.push(r[0],r[1]); for(var i=0;i<=8;i++){ var x=lerp(r[0],l[0],i/8); pts.push(x,b+((i%2)?3*k:-1*k)); }
+  poly(pts,HOOD,a); R(l[0],l[1],r[0]-l[0],3*k,HOOD_L,(a===undefined?1:a)*.8);
+}
+/* 小黄奖章挂在 Clawd 壳顶正当中 */
+function clMedalW(P,O,a){ var p=clP(P,O,118,50); medalW(p[0],p[1]-4,1,a); }
+/* 头顶冒旗：Clawd 壳顶正当中 */
+function clFlagW(t,P,O,s,a,grow){ var p=clP(P,O,118,50); headFlagW(t,p[0],p[1],s,a,grow); }
+
+/* 小紫头顶摊着的那本《小红帽》：合着是一块红色的扁书；open 翻开，右页画一座小房子 */
+function bookOnW(x,top,s,open,a){
+  s=s||1;
+  if(!open){ rrect(x-11*s,top-6*s,22*s,6*s,1.5*s,'#C8242E',a); R(x-10*s,top-2.4*s,20*s,1.6*s,'#FFF6E8',a); return; }
+  poly([x-17*s,top-3*s, x,top+.5*s, x,top-9*s, x-17*s,top-12*s],'#FFF8EC',a);
+  poly([x+17*s,top-3*s, x,top+.5*s, x,top-9*s, x+17*s,top-12*s],'#F4EADA',a);
+  line([x-17*s,top-2*s,x,top+1.6*s,x+17*s,top-2*s],'#C8242E',2*s,a);
+  /* 右页：一座小房子 */
+  poly([x+5*s,top-6*s, x+9*s,top-10*s, x+13*s,top-6.6*s],'#C8242E',a); R(x+6*s,top-6.4*s,6*s,4*s,'#B98B52',a);
+  /* 左页：几行字（只是几道灰线） */
+  lines([[x-14*s,top-8.6*s,x-3*s,top-6.2*s],[x-14*s,top-6.4*s,x-3*s,top-4*s]],'#B9AE9A',1,a);
+}
+/* 一把碎纸片往下飘（纸雪花、碎纸花）：从 (x, y) 往下，n 片，cols 颜色，spread 撒多宽 */
+function bitsFall(t,t0,x,y,n,cols,spread,a,dur){
+  dur=dur||2.4; var u=t-t0; if(u<0||u>dur) return; var k=Math.floor(u/.08)*.08, al=(a===undefined?1:a)*clamp((dur-u)/.5);
+  for(var i=0;i<n;i++){ var r=(cellHash(i,7)%1000)/1000, r2=(cellHash(i,13)%1000)/1000;
+    var px=x+(r-.5)*spread+Math.sin(k*3+i)*5, py=y-10*r2+k*(50+r2*40);
+    R(px,py,3.2,3.2,cols[i%cols.length],al); }
+}
+/* 金线：从画面最顶上垂到 (x, y)，线头一个小钩；说书的「伸手」的时候用（世界坐标） */
+function goldThread(x,y,a){ var top=viewY(0)[0]; line([x,top,x,y-5],'#F2C14E',1.6/CAM.z,a); ringE(x,y-3,2.6,2.6,'#F2C14E',1.4/CAM.z,a); }
+/* 吊着放下来：t0 起 d 秒一格一格从画面顶上放到 y1；停 hold 秒；再 d2 秒把线收回去。返回 [东西的 y, 线的透明, 线头的 y] */
+function lowerK(t,t0,d,y1,hold,d2){
+  var top=viewY(0)[0]-20;
+  if(t<t0) return [top,0,top];
+  if(t<t0+d){ var u=stepP(t,t0,d,Math.max(6,Math.round(d*9))); var y=lerp(top,y1,u); return [y,1,y]; }
+  if(t<t0+d+(hold||0)) return [y1,1,y1];
+  var u2=stepP(t,t0+d+(hold||0),d2||.6,6); return [y1,u2<1?1:0,lerp(y1,top,u2)];
+}
+/* 鸡腿：一团棕色、一截白骨头；bite 被咬了一口（月牙形的缺口，没有嘴，缺口长在鸡腿上） */
+function drumstickW(x,y,s,ang,bite,a){
+  s=s||1; inLocal(x,y,s,false,(ang||0)*Math.PI/180,function(c){
+    c.fillStyle='#FFF6E6'; c.fillRect(-1.4,4,2.8,8); c.beginPath(); c.arc(-1.6,12.6,1.8,0,TAU); c.arc(1.6,12.6,1.8,0,TAU); c.fill();
+    c.fillStyle='#C9772E'; c.beginPath(); c.ellipse(0,-2,6.2,8,0,0,TAU); if(bite) c.arc(-5.6,-6,4.2,0,TAU,true); c.fill('evenodd');
+    c.fillStyle='rgba(255,240,190,.5)'; c.fillRect(1,-7,2,6);
+  },a);
+}
+/* 烤松鸡切开了：两半，中间露出浅色的肉 */
+function roastHalvesW(t,x,foot,s,gap,a){ s=s||1; var g=(gap||0)*s;
+  clipWorld(x-60*s,foot-60*s,60*s,70*s,function(){ grouseW(t,x-g,foot,s,{roast:1,a:a}); });
+  clipWorld(x,foot-60*s,60*s,70*s,function(){ grouseW(t,x+g,foot,s,{roast:1,a:a}); });
+  if(g>0){ R(x-g+.5,foot-28*s,1.6*s,22*s,'#F3D7A6',a); R(x+g-2*s,foot-28*s,1.6*s,22*s,'#F3D7A6',a); }
+}
+/* 雪堆（冷杉林里埋伏用的） */
+function snowPileW(x,foot,w,h,a){ ell(x,foot-h*.42,w/2,h*.5,SNOW,a); ell(x-w*.2,foot-h*.62,w*.24,h*.22,'#FFFFFF',a); ell(x+w*.12,foot-h*.1,w*.42,h*.16,SNOW2,(a===undefined?1:a)*.7); }
+/* 一串鸟脚印（三个小叉） */
+function tracksW(pts,a){ var L=[]; pts.forEach(function(p){ L.push([p[0],p[1]+2,p[0],p[1]-2],[p[0],p[1]+2,p[0]-2.4,p[1]-1.4],[p[0],p[1]+2,p[0]+2.4,p[1]-1.4]); }); lines(L,'#8F9BB8',1.3,a===undefined?.9:a); }
+/* 洞口左半边的红斗篷门帘：挂在洞口上沿，系在左边；open 0（垂着、遮住左半边洞口）～1（系起来） */
+function curtainW(t,a,open){
+  open=clamp(open===undefined?1:open); var tieY=lerp(436,300,open), tieX=lerp(182,104,open);
+  poly([84,176, 176,160, 182,176, tieX+8,tieY-6, tieX+16,tieY+10, lerp(184,150,open),440, 70,440, 64,384, 72,322, 86,266, 108,216],HOOD,a);
+  lines([[118,200,tieX-6,tieY-8],[148,186,tieX+2,tieY-10],[96,252,tieX-14,tieY]],HOOD_D,2,a);
+  if(open>0) { R(tieX-10,tieY-3,22,6,'#F2C14E',a); }
+}
+/* 洞口右下角的骨头矮墙：一根一根垒上去（n 根，最多 12） */
+var BONEWALL=[[222,438,28,0],[250,439,26,0],[276,438,24,0],[236,428,26,4],[262,428,26,-4],[284,426,18,8],[226,418,24,-6],[252,418,28,3],[276,416,20,-8],[240,408,26,2],[266,407,24,-3],[254,398,22,6]];
+function boneWallW(n,a){ for(var i=0;i<Math.min(n,BONEWALL.length);i++){ var b=BONEWALL[i]; boneW(b[0],b[1],b[2],b[3],a); } }
+/* 没有字的对联：洞口两边两条红纸，左边画一只烤松鸡，右边画一件红斗篷；k 0～1 从上头吊下来几成 */
+function drawnCoupletW(t,a,ky,ky2){
+  var yl=ky===undefined?250:ky, yr=ky2===undefined?yl:ky2;
+  [[34,yl,'chicken'],[326,yr,'cloak']].forEach(function(q){ var x=q[0], y=q[1];
+    rrect(x-15,y,30,150,2,'#C8242E',a); rrectS(x-13,y+2,26,146,1.5,'#F2C14E',1,a);
+    if(q[2]==='chicken') grouseW(t,x,y+92,.62,{roast:1,a:a}); else hoodW(t,x,y+112,.62,{a:a});
+  });
+}
+/* 横批的红纸（最后一句大字垫在上头） */
+function hengpiW(y,a){ rrect(98,y-23,164,46,3,'#C8242E',a); rrectS(101,y-20,158,40,2,'#F2C14E',1.2,a); }
+/* 小黑身上盖的红斗篷被子 */
+function blanketW(x,foot,r,a){ poly([x-r*1.3,foot, x-r*1.1,foot-r*.9, x-r*.2,foot-r*1.25, x+r*.9,foot-r*.95, x+r*1.35,foot],HOOD,a); line([x-r*1.1,foot-r*.9,x-r*.2,foot-r*1.25,x+r*.9,foot-r*.95],HOOD_L,2,a); }
+/* 青鸟拿来当指挥棒的冰溜子 */
+function icicleW(x,y,ang,a){ inLocal(x,y,1,false,ang*Math.PI/180,function(c){ c.fillStyle='#CFEFFF'; c.beginPath(); c.moveTo(-2,0); c.lineTo(2,0); c.lineTo(0,16); c.closePath(); c.fill(); },a); }
+
+/* ======== 这一部的老位置和几样常用的 ======== */
+/* 六只在狼窝里的老位置（脚底） */
+var HOME={cat:[58,560], fox:[124,578], cl:[190,528], zi:[248,556], fen:[286,572], hei:[326,560]};
+function H6(){ var P={}; Object.keys(HOME).forEach(function(k){ P[k]=HOME[k].slice(); }); return P; }
+/* 狼窝的常用镜头：世界上 (cx, fy) 这一点落在画面 (180, 440)，放大 z 倍 */
+function denShot(z,cx,fy){ camAt(cx===undefined?184:cx, fy||548, 180, 440, z||1.24); }
+/* 红斗篷的踢踏：一拍 TAPB 秒，换一回脚；剪刀每两拍合一下 */
+var TAPB=.3;
+function tapStep(t,t0){ return Math.floor((t-(t0||0))/TAPB)%2; }
+function tapSnip(t,t0){ return (Math.floor((t-(t0||0))/TAPB)%4)<2?1:0; }
+/* FetchMo 前爪缠的白布：格子图第 10.6～12 行、第 14.6～17.4 列（翻过来的时候从右数） */
+function catPawWrapW(p,o,a){ momoGrid('cat',p,o,function(x0,y0,cell,flip){ var x=gcx(x0,cell,flip,14.6,2.8); R(x,y0+10.5*cell,2.8*cell,1.7*cell,'#F4F1EA',a); R(x,y0+11.1*cell,2.8*cell,.4*cell,'#D6D0C4',a); }); }
+/* 受了伤（前半场）：Clawd 左钳的绷带、小粉头顶的创可贴、FetchMo 前爪的白布 */
+function hurtsW(P,O,a){
+  if(a<=0) return;
+  if(P.cl&&!(O.cl&&O.cl.hide)) bandageW(P,O,a);
+  if(P.fen&&!(O.fen&&O.fen.hide)){ var o=O.fen||{}, r=o.r||17, cy=P.fen[1]-r*(o.sy||1)-(o.dy||0); plasterW(P.fen[0]-r*.5,cy-r*.66,.78,-32,a); }
+  if(P.cat&&!(O.cat&&O.cat.hide)) catPawWrapW(P.cat,O.cat||{},a);
+}
+/* 小脸蛋的圆心 */
+function fcy(k,P,O){ var o=O[k]||{}, r=o.r||17; return P[k][1]-r*(o.sy||1)-(o.dy||0); }
+/* 睡觉的「Z」 */
+function zzzW(t,P,O,k,a){ if(!P[k]) return; var c=fcy(k,P,O); var keep=A; A*=(a===undefined?1:a); zzT(t,P[k][0]+10,c-16,0,'#CFC8DA',9); A=keep; }

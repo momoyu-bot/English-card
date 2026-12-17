@@ -44,9 +44,21 @@ def main():
     js.append(rd('music.js'))
     js.append('var EVENTS=buildEvents();\n')
     js.append(rd('parts/tail.js'))
+    # 画布的 aria-label：照字幕本一场一场念下来（看不见画面的时候，读屏能把整部念出来）
+    import re, html as H
+    sc = rd('page/script.html')
+    parts = []
+    for m in re.finditer(r'<div class="sc"[^>]*data-chip="([^"]+)"[^>]*>(.*?)</div>', sc, re.S):
+        parts.append(m.group(1).replace(' · ', '，') + '：')
+        for p in re.finditer(r'<p([^>]*)>(.*?)</p>', m.group(2), re.S):
+            a, t = p.group(1), H.unescape(re.sub(r'<[^>]+>', '', p.group(2))).strip()
+            k = re.search(r'data-k="([^"]*)"', a); k = k.group(1) if k else ''
+            w = re.search(r'data-who="([^"]*)"', a); w = w.group(1) if w else ''
+            parts.append(('说书的：' if k == 'gm' else (w + '：' if k == 'p' and w else ('最后一句：' if k == 'end' else ''))) + t)
+    aria = H.escape('有道理，又叫小红帽。' + ''.join(parts), quote=True)
     html = (rd('page/head.html')
             + '<style>\n' + rd('parts/css.css') + rd('page/css_extra.css') + '</style>\n'
-            + rd('page/body_top.html')
+            + rd('page/body_top.html').replace('{{ARIA}}', aria)
             + rd('page/script.html')
             + rd('page/notes.html')
             + '<script>\n(function(){\n\'use strict\';\n'
