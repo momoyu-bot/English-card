@@ -40,7 +40,7 @@ DRAW.yang=function(lt){
     if(t>23.2){ var a1=t<26.35?.5:0, sx=1+.03*Math.sin(t*3); if(a1>0){ glowAt(gx,gy-17,46,PINK,.3); P.fen=[gx,gy]; O.fen.alpha=a1; O.fen.sk=.3; O.fen.rot=-100; O.fen.snow=.5; O.fen.bl=t<24.4?1:(blinkOn(t,2.4,0)?1:0); }
       var seq=[[26.4,'twig'],[27.0,'feather'],[27.6,'moth']]; seq.forEach(function(s,k){ var e=k<2?seq[k+1][0]:99; if(t>=s[0]+.1&&t<e){ var fly=k===2?clamp((t-28)/.75):0; formW(t,s[1],gx-fly*90,gy-20-fly*150-(k===2?hopEvery(t,27.6,.3,.3,-0)*0:0),1.15,{pk:.9,halo:.6,bl:0}); } poofW(t,s[0],gx,gy-20,1.35,'#FBE3EF'); }); }
     stage(t,P,O);
-    stormSnow(t,{n:60,sp:.75,a:.85});
+    stormSnow(t,{n:60,sp:.75,a:.85}); driftChar(t,14.3,'就',286,150,26);
     var bb=sayS('g7',lt,P.hei[0]+4,P.hei[1]-36,{dx:-30,fs:16,max:220});
     if(t>18.9&&t<23.4){ var p0=w2s(CX,top-36); gustFx(t,18.9,1.6,{a:.4,n:9,y0:120,y1:420}); dustFlow(t,19,3.1,'只要我认得出来。',24,[p0[0]+96,p0[1]-38],[p0[0]+150,p0[1]+40],[480,p0[1]-10],{step:1.35,c:'#3A3450'}); }
     /* 前半句倒是整整齐齐地吹了过来 */

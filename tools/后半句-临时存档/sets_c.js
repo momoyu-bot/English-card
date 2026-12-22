@@ -34,8 +34,8 @@ function sheepW(t,x,foot,s,o){ o=o||{}; var a=o.a===undefined?1:o.a, W=o.c||'#F2
 /* 蓝铃花、小飞虫（原著最后一段里的 harebells 和 moths） */
 function harebell(t,x,foot,s,a){ var sw=(gustX(x,t)-.5)*.16; inLocal(x,foot,s,0,sw,function(c){ sL(c,[0,0,.8,-14,4,-20],'#6E8A5A',1); sL(c,[.6,-10,-4,-15],'#6E8A5A',.9); [[4.6,-19,1],[-4.6,-14,.86]].forEach(function(q){ c.save(); c.translate(q[0],q[1]); c.scale(q[2],q[2]); fP(c,[-1.4,0, 1.4,0, 3.6,5.6, 2.2,7.6, 1.1,6.2, 0,7.8, -1.1,6.2, -2.2,7.6, -3.6,5.6],'#7C8FE0'); fP(c,[-1.4,0, .2,0, -.2,7.6, -1.1,6.2, -2.2,7.6, -3.6,5.6],'#96A6EE'); c.restore(); }); },a); }
 function littleMoth(t,i,x0,y0,x1,y1,a){ var p=h1(i*3+7)*9, x=x0+(x1-x0)*(.5+.5*Math.sin(t*(.23+h1(i)*.2)+p)), y=y0+(y1-y0)*(.5+.5*Math.sin(t*(.41+h1(i+9)*.3)+p*2)), f=Math.floor(t*9+i)%2, w=f?3.2:1.3; poly([x,y-1, x-w,y-3.2, x-w*.8,y+1.6],'#FFF7E6',a); poly([x,y-1, x+w,y-3.2, x+w*.8,y+1.6],'#F3E4CC',a); }
-/* 钳子坑：房子站了三百年，走了以后剩下的四个方坑 */
-function pitsW(cx,foot,k){ CL_LEGS.forEach(function(q){ var x=cx+(q-HMX)*k, w=15*k; poly([x,foot-2, x+w,foot-2, x+w*.9,foot+14*k/3.6, x+w*.1,foot+14*k/3.6],'#3B2A2C'); poly([x,foot-2, x+w,foot-2, x+w*.95,foot+3, x+w*.05,foot+3],'#5A4238'); }); }
+/* 腿坑：房子站了三百年，走了以后剩下的四个方坑，一个一个数得清 */
+function pitsW(cx,foot,k){ CL_LEGS.forEach(function(q,i){ var x=cx+(q-HMX)*k, w=15*k, h=11*k; poly([x-4,foot, x+w+4,foot, x+w+9,foot+h, x-9,foot+h],'#7A5A62'); poly([x,foot+3, x+w,foot+3, x+w+4,foot+h-4, x-4,foot+h-4],'#2B1E28'); poly([x,foot+3, x+w,foot+3, x+w+1,foot+h*.42, x-1,foot+h*.42],'#4A343E'); lines([[x-8,foot+h,x-12,foot+h-7],[x-3,foot+h+1,x-4,foot+h-9],[x+w+5,foot+h,x+w+9,foot+h-8]],'#A9B06E',1.8); }); }
 
 /* ======================================================================
    小粉变的那些样子。原著第十六章：take any form。

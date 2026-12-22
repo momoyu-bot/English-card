@@ -64,7 +64,7 @@ DRAW.hou=function(lt){
     var fl=(inR(t,36.92,37.0)||inR(t,37.1,37.24)||inR(t,38.86,38.94)||inR(t,39.04,39.12));
     sceneW(t,'storm',ho,{wd:2.1,hz:830});
     var c=chimW(180,500,{sx:.955,sy:1.075}); debrisW(t,37.2,c[0]+16,c[1]+30,14,{c:['#98716A','#7E5C55','#64463F','#A65D43'],s:13,w:70,vx:260,wx:210,vy:210});
-    huW(t,a0+.05,41.5,c[0]-30,c[1]-130,{sz:480,to:[70,-250],c2:'#4E5A86',gr:5.2,tail:1.5});
+    huW(t,a0+.05,41.5,c[0]-30,c[1]-130,{sz:440,to:[56,-150],c2:'#4E5A86',gr:5.2,tail:1.5});
     stormSnow(t,{n:230,sp:2});
     if(fl){ veilAll('#E8EEFF',.55); var bx=300; screen(function(){ line([bx,0,bx-16,58,bx+6,84,bx-14,150,bx+4,176,bx-10,236],'#FFFFFF',2.6,.95); line([bx-14,150,bx-40,190,bx-34,214],'#FFFFFF',1.6,.8); }); }
     return;

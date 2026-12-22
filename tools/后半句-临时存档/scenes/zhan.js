@@ -18,7 +18,7 @@ DRAW.zhan=function(lt){
     stage(t,P,O);
     /* 二十年前的影子，在同一个地方又走了一遍 */
     if(t>3.4&&t<6.9){ var ga=fade(t,3.5,6.7,.4)*.6, x1=lerp(500,760,stepP(t,3.5,2.4,22)), kA=A; A*=ga; var g1={sk:.3,rot:LOOK.downR+22,bl:.4,ring:null,col:'#0B0A16'}; act(t,'hei',[x1,hillG(x1)],g1); var P2=t<4.7?[500,CLY]:t<5.15?arcP(t,4.7,.42,[500,CLY],[548,500],26,7):[lerp(548,730,stepP(t,5.15,1.4,13)),0]; if(t>=5.15) P2[1]=hillG(P2[0])+hopEvery(t,5.15,.2,.2,9); act(t,'fen',P2,{sk:.3,rot:LOOK.right-14,bl:0,ring:null}); A=kA; huW(t,4.4,6.8,500,206,{sz:92,to:[70,-14],c2:'#4E5A86',tail:1.6,a:.42}); }
-    stormSnow(t,{n:190,sp:cl?.6:1.35,a:cl?.6:1}); driftChar(t,1.1,'就',300,130,26);
+    stormSnow(t,{n:190,sp:cl?.6:1.35,a:cl?.6:1}); driftChar(t,1.1,'小',300,130,26);
     if(t>=10.4) { }
     return;
   }
@@ -64,7 +64,7 @@ DRAW.zhan=function(lt){
     sceneW(t,'storm',ho,{wd:1.5,hz:1240,hx:hx3,hy:hy3,mid:function(){ [70,158].forEach(function(ex,k){ var q=hp(hx3,hy3,ho,ex+8,88); beamW(q,24+4*Math.sin(t*1.7+k),900,190,.75); }); var c=chimW(hx3,hy3,ho); smokeW(t,c[0],c[1],3,1.1,.8,SKY.storm.sm); }});
     CL_LEGS.forEach(function(q,k){ if((k%2)!==(Math.floor((t-24.7)/.62)%2)) return; dust(t,24.7+Math.floor((t-24.7)/.62)*.62,hx3+(q+7-HMX)*HK,hillG(hx3+(q+7-HMX)*HK),'#EEF3FA'); });
     [[74,'zi'],[162,'fox']].forEach(function(q){ var w=hp(hx3,hy3,ho,q[0]+5,97); act(t,q[1],[w[0],w[1]+4],q[1]==='zi'?{sx:.8,r:17,rot:LOOK.right-10}:{cw:1.7,ch:3.6,eyes:'glanceR'}); });
-    stormSnow(t,{n:200,sp:1.4});
+    stormSnow(t,{n:200,sp:1.4}); driftChar(t,26.6,'黑',72,96,26);
     return;
   }
   var MX=2050; function flatG(x){ return hillG(x); }

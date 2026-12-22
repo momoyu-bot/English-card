@@ -153,6 +153,10 @@ function roomStatic(){
   /* 把两个窗洞挖空 */
   ctx.setTransform(1,0,0,1,0,0); [LWN,RWN].forEach(function(w){ var x0=Math.round(X(w.x)), y0=Math.round(Y(w.y)); ctx.clearRect(x0,y0,Math.round(X(w.x+w.w))-x0,Math.round(Y(w.y+w.h))-y0); });
 }
+/* 划满了道道的屋子 */
+function roomMarked(c){
+  roomStatic(); var L=markCells(); worldT(); c.strokeStyle='#C99A84'; c.lineWidth=.78; c.lineCap='butt'; c.globalAlpha=.62; c.beginPath(); L.forEach(function(q){ c.moveTo(q[0],q[1]+q[2]); c.lineTo(q[0]+q[2]*q[3],q[1]); }); c.stroke(); c.globalAlpha=1; c.setTransform(1,0,0,1,0,0);
+}
 /* 炉火：hw 是让烟囱里那一声压扁了几成 */
 function hearthFire(t,a,hw){
   if(a<=0) return; hw=clamp(hw||0); var k=Math.floor(t*9), cx=180, fy=446, i, sq=1-.62*hw, lean=hw*22;
@@ -163,7 +167,7 @@ function hearthFire(t,a,hw){
   if(hw>.1){ var L=[]; for(i=0;i<14;i++){ var u=((t*1.7+h1(i)*1)%1), an=-.4+h1(i+40)*3.9; L.push([cx+Math.cos(an)*u*110,fy-16-Math.abs(Math.sin(an))*u*46+u*u*46,1.7*(1-u)+.4]); } dots(L,'#FFB45A',a*hw); }
 }
 /* 光：把颜色「滤」上去，越靠近越亮（用 screen，不发灰） */
-function lightW(x,y,r,c,a){ if(a<=0) return; ctx.globalCompositeOperation='screen'; glowAt(x,y,r,c,a); ctx.globalCompositeOperation='source-over'; }
+function lightW(x,y,r,c,a){ if(a>0) lightMany([[x,y,r,c,a]]); }
 /* 窗：外头的天、雪、敲窗的东西，再盖上窗棂或者木头窗板。
    w 哪一扇；o.sk 外头天的颜色 [上, 下]；o.sn 雪多大；o.sh 窗板关了几成（0 全开，1 关严）；o.thing 窗外的东西（c 直接画，坐标是没歪以前的世界坐标）；o.day 外头亮不亮；o.op 窗推开了（没有窗棂） */
 function windowW(t,w,o){
@@ -187,6 +191,8 @@ function shuttersW(t,w,o){
       if(sh>=1){ fR(c,w.x+w.w/2-6,w.y+w.h/2-3,12,5,'#B08A4E'); fR(c,w.x+w.w/2-.5,w.y,1,w.h,'#2B1914'); } }
   });
 }
+/* 窗外的天光斜着落在地上：一层套一层，边上是软的。[窗左, 窗右, 地上右, 地上左] */
+function moonBeam(q,a){ inSk(RSK,RF,function(c){ var g=c.createLinearGradient(80,230,190,600), n=9, z; g.addColorStop(0,'rgba(176,202,246,'+(.062*a)+')'); g.addColorStop(.7,'rgba(176,202,246,'+(.026*a)+')'); g.addColorStop(1,'rgba(176,202,246,0)'); c.fillStyle=g; for(z=0;z<n;z++){ var u=z/n; c.beginPath(); c.moveTo(q[0]-3+u*18,200); c.lineTo(q[1]+3-u*18,200); c.lineTo(q[2]+16-u*70,612); c.lineTo(q[3]-16+u*70,612); c.closePath(); c.fill(); } }); }
 /* 整间屋子。o.L / o.R 两扇窗（见上头两个函数）；o.fire 火多旺；o.hw 那一声多响；o.marks 墙上划到第几道；o.zq 这一场镜头最近推到几倍 */
 function roomW(t,o){
   /* 镜头推近、只看得见床边那一块的时候，换一张更细的 */
@@ -194,8 +200,10 @@ function roomW(t,o){
   var zq=near?2.05:(o.zq||1.25), LO=o.L||{}, RO=o.R||{}, jt=o.hw>0?((Math.floor(t*22)%2)?.7:-.7)*o.hw:0;
   if(jt) CAM.y+=jt;
   windowW(t,LWN,LO); windowW(t,RWN,RO);
-  var rg=REG[o.reg||'all']; blit(layer('room'+(o.reg||''),rg[0],rg[1],rg[2],rg[3],zq,roomStatic),RSK,RF);
-  marksW(o.marks===undefined?MARKS_N:o.marks,zq,o.reg);
+  /* 道道划满了，墙和道道就并成一张；还在一道一道添的时候才分两层贴 */
+  var rg=REG[o.reg||'all'], mk=o.marks===undefined?MARKS_N:o.marks, all=mk>=MARKS_N;
+  blit(layer((all?'roomM':'room')+(o.reg||''),rg[0],rg[1],rg[2],rg[3],zq,all?roomMarked:roomStatic),RSK,RF);
+  if(!all) marksW(mk,zq,o.reg);
   if(o.on>0) marksW(o.on,zq,o.reg,'on',o.onA);
   shuttersW(t,LWN,LO); shuttersW(t,RWN,RO);
   hearthFire(t,o.fire===undefined?1:o.fire,o.hw||0);
@@ -204,6 +212,5 @@ function roomW(t,o){
 /* 屋里的明暗：火光一圈暖，四边压暗。lights 是另外几处亮的 [x, y, 半径, 几成] */
 function roomLight(t,o){
   o=o||{}; var f=(o.fire===undefined?1:o.fire), fl=.94+.06*Math.sin(t*9)+.04*Math.sin(t*23), hw=o.hw||0;
-  lightW(180,430,(210+40*Math.sin(t*3))*fl,'#FF8A3C',.42*f*(1-.5*hw)); lightW(180,430,90,'#FFC46A',.3*f*(1-.5*hw));
-  nightVeil((o.dark===undefined?.5:o.dark),[[180,440,250*fl*(1-.25*hw),f]].concat(o.lights||[]),'14,8,20');
+  nightVeil((o.dark===undefined?.5:o.dark),[[180,440,250*fl*(1-.25*hw),f]].concat(o.lights||[]),'14,8,20',[[180,430,(226+30*Math.sin(t*3))*fl,'#FF7A2E',.26*f*(1-.5*hw)],[180,428,92,'#FFB95C',.26*f*(1-.5*hw)]]);
 }

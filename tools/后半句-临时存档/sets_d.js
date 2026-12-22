@@ -101,7 +101,9 @@ function sideStorm(t,a,o){
   [[L,2.1,.8],[F,1.1,.55]].forEach(function(q){ ctx.globalAlpha=clamp(a*q[2]); ctx.lineWidth=q[1]; ctx.beginPath(); q[0].forEach(function(s){ ctx.moveTo(s[0],s[1]); ctx.lineTo(s[2],s[3]); }); ctx.stroke(); });
   ctx.lineCap='butt'; ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
 }
-/* 窗里的灯落在雪地上的两块光 */
-function lampPools(cx,foot,k,a,o){ o=o||{}; [70,158].forEach(function(ex){ var x=cx+(ex+4-HMX)*k; poly([x-5*k,foot+1, x+5*k,foot+1, x+(ex<100?-4:4)*k+16*k,foot+(o.len||34)*k, x+(ex<100?-4:4)*k-16*k,foot+(o.len||34)*k],'#FFD98E',.42*a); ell(x+(ex<100?-4:4)*k*.5,foot+15*k,17*k,9*k,'#FFE3A6',.3*a); }); }
+/* 一团扁扁的光（落在地上的） */
+function glowE(x,y,rx,ry,c,a){ a*=A; if(a<=0||rx<=0) return; worldT(); ctx.translate(x,y); ctx.scale(1,ry/rx); var g=ctx.createRadialGradient(0,0,0,0,0,rx); g.addColorStop(0,hexA(c,a)); g.addColorStop(.5,hexA(c,a*.45)); g.addColorStop(1,hexA(c,0)); ctx.fillStyle=g; ctx.fillRect(-rx,-rx,rx*2,rx*2); ctx.setTransform(1,0,0,1,0,0); }
+/* 窗里的灯落在雪地上的两块光：先一道斜斜的，再化成一团 */
+function lampPools(cx,foot,k,a,o){ o=o||{}; [70,158].forEach(function(ex){ var x=cx+(ex+4-HMX)*k, sg=ex<100?-1:1, ln=(o.len||40)*k; worldT(); var g=ctx.createLinearGradient(0,foot,0,foot+ln); g.addColorStop(0,'rgba(255,222,150,'+(.5*a)+')'); g.addColorStop(1,'rgba(255,222,150,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(x-5*k,foot+2); ctx.lineTo(x+5*k,foot+2); ctx.lineTo(x+sg*3*k+15*k,foot+ln); ctx.lineTo(x+sg*3*k-15*k,foot+ln); ctx.closePath(); ctx.fill(); ctx.setTransform(1,0,0,1,0,0); glowE(x+sg*2*k,foot+15*k,30*k,13*k,'#FFDD96',.55*a); }); }
 /* 走夜路的时候，两扇窗往前照出去的两道光 */
 function beamW(p,ang,len,w,a){ if(a<=0) return; var an=ang*Math.PI/180, dx=Math.cos(an), dy=Math.sin(an), nx=-dy, ny=dx; worldT(); var g=ctx.createLinearGradient(p[0],p[1],p[0]+dx*len,p[1]+dy*len); g.addColorStop(0,'rgba(255,214,130,'+(.62*a)+')'); g.addColorStop(.5,'rgba(255,214,130,'+(.24*a)+')'); g.addColorStop(1,'rgba(255,214,130,0)'); ctx.fillStyle=g; ctx.globalAlpha=A; ctx.beginPath(); ctx.moveTo(p[0]+nx*w*.14,p[1]+ny*w*.14); ctx.lineTo(p[0]+dx*len+nx*w,p[1]+dy*len+ny*w); ctx.lineTo(p[0]+dx*len-nx*w,p[1]+dy*len-ny*w); ctx.lineTo(p[0]-nx*w*.14,p[1]-ny*w*.14); ctx.closePath(); ctx.fill(); ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0); }

@@ -30,7 +30,7 @@ DRAW.bushi=function(lt){
   var gone=false; if(t>=33){ var sp=winPt(82,296); if(t<33.5) P.hei=arcP(t,33.05,.42,[122,327],[sp[0],sp[1]],20,7); else if(t<34.05){ var sq=clamp((t-33.5)/.2); P.hei=[sp[0]+(t>33.8?(t-33.8)*60:0),sp[1]-6]; O.hei.sx=1-.42*sq; O.hei.sy=1+.45*sq; O.hei.alpha=1-clamp((t-33.85)/.2); } else gone=true; O.hei.rot=t<34?LOOK.upR:0; O.hei.bl=0; O.hei.sk=.2; if(gone) P.hei=null;
     if(t>34.2){ var r1=stepP(t,34.2,.6,6); P.fox=[lerp(92,126,r1),lerp(522,470,r1)+hopEvery(t,34.2,.2,.2,6)*(r1<1?1:0)]; P.cat=[lerp(302,206,r1),lerp(526,480,r1)+hopEvery(t,34.25,.2,.2,6)*(r1<1?1:0)]; O.fox.eyes='glanceU'; O.cat.eyes='glanceU'; P.zi=[96,302]; O.zi.rot=LOOK.upR; O.zi.back=t>34.8; } }
   roomW(t,{hw:hw,L:W1,R:W2,fire:t<25.1?.7:.4,on:on,onA:onA});
-  if(op) inSk(RSK,RF,function(c){ [[62,98,262,126],[262,298,150,14]].forEach(function(q,k){ var g=c.createLinearGradient(80,250,190,590); g.addColorStop(0,'rgba(170,196,240,.17)'); g.addColorStop(.7,'rgba(170,196,240,.06)'); g.addColorStop(1,'rgba(170,196,240,0)'); c.fillStyle=g; for(var z=0;z<3;z++){ c.beginPath(); c.moveTo(q[0]+z*4,200); c.lineTo(q[1]-z*4,200); c.lineTo(q[2]-z*17,610); c.lineTo(q[3]+z*17,610); c.closePath(); c.fill(); } }); });
+  if(op){ moonBeam([62,98,262,126],1.05); moonBeam([262,298,150,14],1.05); }
   /* 地上还散着昨晚那几本书 */
   [[150,590,34,9,0,8],[262,560,30,8,1,-6],[60,572,26,8,2,8],[306,586,20,7,3,-6]].forEach(function(b){ bookW(b[0],b[1],b[2],b[3],b[4],b[5]); });
   var lit=t<bang?1:0, cy=t<4.6?1:1; candleW(t,214,566,{lit:lit,h:.28,bend:hush?0:.25*Math.sin(t*5)});

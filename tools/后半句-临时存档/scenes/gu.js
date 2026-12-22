@@ -9,6 +9,7 @@ DRAW.gu=function(lt){
     function down(t0,x1,y1){ var L=[[t0,-40,262],[t0+.7,14,330],[t0+1.5,46,430],[t0+2.3,x1,y1]]; return kp2(t,L,14); }
     var fIn=t>=10.75, a1=down(.35,86,540), b1=down(.6,48,552);
     P.hei=b1; O.hei.sk=t<2.9?0:.3; O.hei.rot=t<2.9?t*620%360:(t<6?(Math.floor((t-3)/.6)%2?-30:30):LOOK.upR-6); O.hei.bl=t<2.9?1:undefined; if(inR(t,2.9,3.3)) sqO(O.hei,landSq(t,2.9));
+    if(t>=7.35){ P.hei=t<8.3?[lerp(48,96,stepP(t,7.45,.8,7)),552+hopEvery(t,7.45,.27,.27,4)]:[96,552]; O.hei.rot=t<12?30:(t<14.6?16:LOOK.upR); }
     if(t<7.3){ P.fen=a1; O.fen.sk=t<2.65?0:.3; O.fen.rot=t<2.65?t*600%360:(t<6?(Math.floor((t-2.8)/.6)%2?34:-26):10); O.fen.bl=t<2.65?1:undefined; if(inR(t,2.65,3.05)) sqO(O.fen,landSq(t,2.65)); }
     else if(!fIn){ P.fen=t<7.8?arcP(t,7.3,.45,[86,540],[112,488],20,6):t<8.4?arcP(t,7.95,.42,[112,488],[126,472],14,6):[126,472]; O.fen.rot=LOOK.right-22; O.fen.sk=t<9.3?.3:.3+stepK((t-9.3)*1.0*4,1)/4*.34; if(t>9.3&&t<10.7) P.fen[0]+=(Math.floor(t*12)%2?.6:-.6); }
     else { /* 栽进去了 */ var q=t<11.25?arcP(t,10.75,.48,[134,470],[150,452],16,7):[150,452]; P.fen=q; O.fen.rot=t<11.25?(t-10.75)*700:-60; O.fen.sk=t<11.25?0:.3; O.fen.bl=t<11.6?1:undefined; if(inR(t,11.25,11.6)) sqO(O.fen,landSq(t,11.25)); O.fen.r=15; }
@@ -19,7 +20,7 @@ DRAW.gu=function(lt){
       if(t>=12.7){ var mx=catMouth(cp[0],cp[1],{flip:O.cat.flip,sc:SC}); P.fen=t<13.7?[mx[0]+(O.cat.flip?-15:15),mx[1]+16]:[211,417]; O.fen.sk=.3; O.fen.r=t<13.7?14:16; O.fen.rot=-20; O.fen.bl=undefined; if(inR(t,13.7,14.05)) sqO(O.fen,landSq(t,13.7)); } if(t>13.7) O.cat.eyes=t<14.5?'happy':(blinkOn(t,2.1,.2)?'blink':'normal'); }
     /* 五个礼拜，一个礼拜直一点 */
     if(wn>0) O.fen.sk=[.3,.24,.18,.12,.06,0][wn];
-    if(t>17.2){ P.hei=[48-stepP(t,17.2,1,9)*90,552]; O.hei.rot=-110; } O.hei.snow=wn>1&&t<17.2?.09*(wn-1):0;
+    if(t>17.2){ P.hei=[96-stepP(t,17.2,1,9)*140,552]; O.hei.rot=-110; } O.hei.snow=wn>1&&t<17.2?.09*(wn-1):0;
     P.cat=cp; valleyW(t,{sh:clamp((t-10.95)/.1)*clamp((12.6-t)/1)});
     if(wn>0){ ell(180,205,11.6,11.6,'#EAF2F8'); wt(String(wn),180,205.6,{size:15,wt:700,c:'#A3283F',al:'center',bl:'middle',fam:SERIF}); }
     /* 屋里头的先画（窗台挡着脚），外头的后画 */
@@ -30,7 +31,7 @@ DRAW.gu=function(lt){
     calmSnow(t,{n:80});
     if(wn>0){ var nt=((t-14.8)%.6)<.26?1:0; if(nt) veilAll('#24305C',.42); }
     if(inR(t,11.2,12)) for(i=0;i<5;i++) spark(t,11.2+i*.06,180+(i-2)*8,318,'#E8F6FF',5);
-    if(P.fen&&inR(t,11.3,12.2)) markOver(t,'cat',{cat:[180,411]},O,'!',11.3,.9);
+    if(inR(t,11.3,12.3)) bangAt(t,11.3,184,366,'#FFF3D6');
     return;
   }
   /* 山顶：它回来了，站得笔直 */

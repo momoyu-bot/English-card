@@ -6,6 +6,56 @@ function noiseBuf(ac){
 }
 function synth(ac,dest,e,when){
   var g=ac.createGain(); g.gain.value=0; g.connect(dest);
+  if(e.w==='gale'){
+    /* 风：一大片噪声过带通，低低地滚；再一路窄的，是风钻石头缝的哨音。大小、高低都慢慢晃，晃法只看是片子里第几秒，前后两段接得上
+       e.fi / e.fo 起头、收尾各几秒（前后两段叠着的那一截，加起来正好一份） */
+    var gn=ac.createBufferSource(), gb=ac.createBiquadFilter(), gl=ac.createBiquadFilter(), hb=ac.createBiquadFilter(), hg=ac.createGain(), sg=ac.createGain(), fi=e.fi||.8, fo=e.fo||.8, q, n=Math.ceil(e.d/.35);
+    gn.buffer=noiseBuf(ac); gn.loop=true; gb.type='bandpass'; gb.Q.value=.55; gl.type='lowpass'; gl.frequency.value=Math.min(9000,e.f*7); hb.type='bandpass'; hb.Q.value=9; hg.gain.value=0; sg.gain.value=0;
+    function sw(t){ return .66+.2*Math.sin(t*1.05)+.16*Math.sin(t*2.35+1.3)+.1*Math.sin(t*4.1+.4); }
+    for(q=0;q<=n;q++){ var u=Math.min(e.d,q*.35), at=when+u, en=Math.min(1,u/fi,(e.d-u)/fo), k=sw(e.t+u); if(en<0) en=0;
+      if(q===0){ g.gain.setValueAtTime(.0001,at); hg.gain.setValueAtTime(.0001,at); gb.frequency.setValueAtTime(e.f*(.6+.7*k),at); hb.frequency.setValueAtTime(e.f*(2.2+1.5*k),at); }
+      else { g.gain.linearRampToValueAtTime(Math.max(.0001,e.v*en*k),at); hg.gain.linearRampToValueAtTime(Math.max(.0001,(e.s||1)*en*k*k*1.5),at); gb.frequency.linearRampToValueAtTime(e.f*(.6+.7*k),at); hb.frequency.linearRampToValueAtTime(e.f*(2.2+1.5*k),at); } }
+    sg.gain.value=1; gn.connect(gb); gb.connect(gl); gl.connect(g); gn.connect(hb); hb.connect(hg); hg.connect(g);
+    gn.start(when,(e.t*1.31)%2); gn.stop(when+e.d+.05); return;
+  }
+  if(e.w==='howl'){
+    /* 房子的嗓子：它没有嘴，只有一根烟囱。两根三角波、一根低八度的正弦，加一口气，一起过两道共振（“呼”那个口型）；
+       音从低处往上滑到位，抖着，最后往下掉。e.s 是亮不亮（外头 1，隔着墙 .5，打呼噜 .3） */
+    var o1=ac.createOscillator(), o2=ac.createOscillator(), o3=ac.createOscillator(), og3=ac.createGain(), br=ac.createBufferSource(), brg=ac.createGain(), brf=ac.createBiquadFilter(), f1=ac.createBiquadFilter(), f2=ac.createBiquadFilter(), f2g=ac.createGain(), lpf=ac.createBiquadFilter(), vb=ac.createOscillator(), vbg=ac.createGain(), mix=ac.createGain(), up=Math.min(.55,e.d*.28), dn=Math.min(.9,e.d*.34), lo=e.lo===undefined?.667:e.lo, en2=e.en===undefined?.72:e.en;
+    o1.type='triangle'; o2.type='sawtooth'; o3.type='sine'; og3.gain.value=.5; mix.gain.value=1;
+    [[o1,1],[o2,1.006],[o3,.5]].forEach(function(p){ var F=e.f*p[1]; p[0].frequency.setValueAtTime(F*lo,when); p[0].frequency.exponentialRampToValueAtTime(F,when+up); p[0].frequency.setValueAtTime(F,when+Math.max(up+.01,e.d-dn)); p[0].frequency.exponentialRampToValueAtTime(F*en2,when+e.d); });
+    vb.frequency.value=4.7; vbg.gain.setValueAtTime(0,when); vbg.gain.linearRampToValueAtTime(e.f*.012,when+up+.3); vb.connect(vbg); [o1,o2].forEach(function(o){ vbg.connect(o.frequency); });
+    var o2g=ac.createGain(); o2g.gain.value=.22*(e.s||1); f1.type='lowpass'; f1.frequency.setValueAtTime(e.f*1.6,when); f1.frequency.linearRampToValueAtTime(e.f*(2.6+1.6*(e.s||1)),when+up); f1.frequency.linearRampToValueAtTime(e.f*1.5,when+e.d); f1.Q.value=1.1;
+    f2.type='bandpass'; f2.frequency.value=Math.min(4000,e.f*3.6); f2.Q.value=2.4; f2g.gain.value=.35*(e.s||1); lpf.type='lowpass'; lpf.frequency.value=700+2600*(e.s||1);
+    br.buffer=noiseBuf(ac); br.loop=true; brf.type='bandpass'; brf.frequency.setValueAtTime(e.f*2,when); brf.frequency.linearRampToValueAtTime(e.f*3.6,when+up); brf.frequency.linearRampToValueAtTime(e.f*1.8,when+e.d); brf.Q.value=1.3; brg.gain.value=.5*(e.br===undefined?1:e.br);
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+up*.8); g.gain.setValueAtTime(e.v*.94,when+Math.max(up,e.d-dn)); g.gain.linearRampToValueAtTime(.0001,when+e.d+.12);
+    o1.connect(mix); o2.connect(o2g); o2g.connect(mix); o3.connect(og3); og3.connect(mix); mix.connect(f1); f1.connect(lpf); mix.connect(f2); f2.connect(f2g); f2g.connect(lpf); br.connect(brf); brf.connect(brg); brg.connect(lpf); lpf.connect(g);
+    [o1,o2,o3,vb].forEach(function(o){ o.start(when); o.stop(when+e.d+.2); }); br.start(when,(e.t*2.7)%2); br.stop(when+e.d+.2); return;
+  }
+  if(e.w==='lu'){
+    /* 「噜」：低低的一声，喉咙里一秒二十来下地抖 */
+    var lo1=ac.createOscillator(), lam=ac.createOscillator(), lamg=ac.createGain(), lg3=ac.createGain(), llp=ac.createBiquadFilter(), ln2=ac.createBufferSource(), lnf=ac.createBiquadFilter(), lng=ac.createGain();
+    lo1.type='sawtooth'; lo1.frequency.setValueAtTime(e.f*1.12,when); lo1.frequency.exponentialRampToValueAtTime(e.f*.84,when+e.d); lam.type='sine'; lam.frequency.setValueAtTime(25,when); lam.frequency.linearRampToValueAtTime(15,when+e.d); lamg.gain.value=.46; lg3.gain.value=.54; lam.connect(lamg); lamg.connect(lg3.gain);
+    llp.type='lowpass'; llp.frequency.value=e.f*4.2; llp.Q.value=1.4; ln2.buffer=noiseBuf(ac); ln2.loop=true; lnf.type='bandpass'; lnf.frequency.value=e.f*4; lnf.Q.value=1.1; lng.gain.value=.5;
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+e.d*.22); g.gain.linearRampToValueAtTime(.0001,when+e.d);
+    lo1.connect(llp); ln2.connect(lnf); lnf.connect(lng); lng.connect(llp); llp.connect(lg3); lg3.connect(g); [lo1,lam].forEach(function(o){ o.start(when); o.stop(when+e.d+.05); }); ln2.start(when,(e.t*1.9)%2); ln2.stop(when+e.d+.05); return;
+  }
+  if(e.w==='stomp'){
+    /* 一条大腿踩下来：低音往下一沉，带一片闷闷的雪 */
+    var so=ac.createOscillator(), sn2=ac.createBufferSource(), sf2=ac.createBiquadFilter(), sg2=ac.createGain(); so.type='sine'; so.frequency.setValueAtTime(e.f*2.3,when); so.frequency.exponentialRampToValueAtTime(e.f,when+.12);
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.008); g.gain.exponentialRampToValueAtTime(.0001,when+e.d); so.connect(g); so.start(when); so.stop(when+e.d+.05);
+    sn2.buffer=noiseBuf(ac); sf2.type='lowpass'; sf2.frequency.setValueAtTime(1500,when); sf2.frequency.exponentialRampToValueAtTime(180,when+.4); sg2.gain.value=0; sg2.gain.setValueAtTime(.0001,when); sg2.gain.linearRampToValueAtTime(e.v*.8,when+.006); sg2.gain.exponentialRampToValueAtTime(.0001,when+.45); sn2.connect(sf2); sf2.connect(sg2); sg2.connect(dest); sn2.start(when,(e.t*1.7)%1.5); sn2.stop(when+.5); return;
+  }
+  if(e.w==='sand'){
+    /* 字散成一粒一粒：细细的沙沙声，一阵密一阵疏 */
+    var sdn=ac.createBufferSource(), sdf=ac.createBiquadFilter(), sda=ac.createGain(), sdo=ac.createOscillator(), sdg=ac.createGain(); sdn.buffer=noiseBuf(ac); sdn.loop=true; sdf.type='highpass'; sdf.frequency.value=4200; sda.gain.value=.6; sdo.type='sine'; sdo.frequency.value=9+3*Math.sin(e.t); sdg.gain.value=.38; sdo.connect(sdg); sdg.connect(sda.gain);
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+Math.min(.5,e.d*.25)); g.gain.setValueAtTime(e.v,when+e.d*.55); g.gain.linearRampToValueAtTime(.0001,when+e.d); sdn.connect(sdf); sdf.connect(sda); sda.connect(g); sdn.start(when,(e.t*2.1)%2); sdn.stop(when+e.d+.05); sdo.start(when); sdo.stop(when+e.d+.05); return;
+  }
+  if(e.w==='baa'){
+    /* 羊 */
+    var ba=ac.createOscillator(), bm=ac.createOscillator(), bmg=ac.createGain(), bbp=ac.createBiquadFilter(), bag=ac.createGain(); ba.type='sawtooth'; ba.frequency.setValueAtTime(e.f*1.04,when); ba.frequency.linearRampToValueAtTime(e.f*.93,when+e.d); bm.type='sine'; bm.frequency.value=11.5; bmg.gain.value=.4; bag.gain.value=.6; bm.connect(bmg); bmg.connect(bag.gain); bbp.type='bandpass'; bbp.frequency.value=e.f*3.1; bbp.Q.value=1.6;
+    g.gain.setValueAtTime(.0001,when); g.gain.linearRampToValueAtTime(e.v,when+.05); g.gain.setValueAtTime(e.v*.8,when+e.d*.7); g.gain.linearRampToValueAtTime(.0001,when+e.d); ba.connect(bbp); bbp.connect(bag); bag.connect(g); [ba,bm].forEach(function(o){ o.start(when); o.stop(when+e.d+.05); }); return;
+  }
   if(e.w==='buzz'){
     /* 蜜蜂：两根锯齿波错开一点，嗡嗡地一抖一抖，过一道带通 */
     var b1=ac.createOscillator(), b2=ac.createOscillator(), bb=ac.createBiquadFilter(), am=ac.createOscillator(), amg=ac.createGain();
@@ -457,8 +507,19 @@ function fit(){
   setup(w*dpr);
   if(started) render(cur); else render(POSTER,true);
 }
-window.addEventListener('resize',fit);
-fit(); ui();
+/* 不动的景（屋里、山谷、墙上那 7304 道）趁没播放的时候先画好，省得切场的时候顿一下 */
+var warmId=0, WARM=[
+  function(){ grains('呼',100,5.2,SANS,900); grains('噜',100,5.2,SANS,900); markCells(); },
+  function(){ layer('roomM',REG.all[0],REG.all[1],REG.all[2],REG.all[3],1.25,roomMarked); },
+  function(){ layer('roomMbed',REG.bed[0],REG.bed[1],REG.bed[2],REG.bed[3],2.05,roomMarked); },
+  function(){ layer('room',REG.all[0],REG.all[1],REG.all[2],REG.all[3],1.25,roomStatic); },
+  function(){ layer('valley',-60,-20,480,700,1.6,valleyStatic); }];
+function warmUp(){
+  clearTimeout(warmId); var i=0;
+  (function next(){ if(i>=WARM.length) return; warmId=setTimeout(function(){ if(!playing){ try{ ctx=MAIN; A=0; WARM[i](); }catch(e){} A=1; ctx=MAIN; ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; i++; } next(); },playing?600:90); })();
+}
+window.addEventListener('resize',function(){ fit(); warmUp(); });
+fit(); ui(); warmUp();
 
 /* 导视频用的口子：给定宽度和第几秒，画出那一格；声音用同一个 synth 离线再放一遍 */
 window.FILM={W:W,H:H,TOTAL:TOTAL,events:EVENTS,canvas:cv,synth:synth,

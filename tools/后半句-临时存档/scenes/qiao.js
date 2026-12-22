@@ -72,7 +72,7 @@ DRAW.qiao=function(lt){
   roomW(t,{L:L,R:{sn:1,sh:1},hw:hw,fire:fire,on:n,onA:onA});
   if(t>41.5) TD.lit=1;
   /* 窗外的月光，斜着落在地上 */
-  if(L.op&&t>35.35) inSk(RSK,RF,function(c){ var g=c.createLinearGradient(80,250,190,590); g.addColorStop(0,'rgba(170,196,240,.15)'); g.addColorStop(.7,'rgba(170,196,240,.06)'); g.addColorStop(1,'rgba(170,196,240,0)'); c.fillStyle=g; for(var q=0;q<3;q++){ c.beginPath(); c.moveTo(62+q*4,200); c.lineTo(98-q*4,200); c.lineTo(262-q*17,610); c.lineTo(126+q*17,610); c.closePath(); c.fill(); } });
+  if(L.op&&t>35.35) moonBeam([62,98,262,126],1);
   bk.forEach(function(b){ bookW(b[0],b[1],b[2],b[3],b[4],b[5]); });
   candleW(t,cp[0],cp[1],{lit:cd,bend:bend,h:t<20?1:.8});
   if(t>=30.4&&t<34.6||t>=35){ /* 缩在被子底下 */ }
@@ -85,7 +85,7 @@ DRAW.qiao=function(lt){
   roomLight(t,{fire:fire,dark:dark,hw:hw,lights:lights});
   if(n>0&&t<12.6){ var s=String(n), z=CAM.z, big=n>=MARKS_N; wt(s,p[0]+27,p[1]-37,{size:(big?22:15)/z*1.05*(big&&inR(t,11.7,11.82)?1.3:1),wt:700,c:'#FFE9BC',al:'left',a:1-clamp((t-12.3)/.3),fam:SERIF,glow:'rgba(255,190,90,.9)'}); }
   dongW(t,14.7,100,262,13/1.3); dongW(t,15.4,108,250,14/1.3);
-  if(hw>0) huW(t,t<20?12.5:46.5,t<20?14.3:48.6,t<20?150:196,t<20?342:372,{sz:t<20?46:44,to:[34,-46],c2:'#4A2A30',tail:1.2,soft:t>20,a:t>20?.6:.95});
+  if(hw>0) huW(t,t<20?12.5:46.5,t<20?14.3:48.6,t<20?122:196,t<20?352:372,{sz:t<20?46:44,to:[24,-44],c2:'#4A2A30',tail:1.2,soft:t>20,a:t>20?.6:.95});
   markOver(t,'zi',{zi:[p[0],p[1]-4]},{zi:{}},'!',14.72,.9);
   sayS('b5',lt,p[0]+4,p[1]-34,{dx:18}); sayS('b9',lt,P.zi[0]+2,P.zi[1]-34,{dx:34,max:190});
   var wq=winPt(80,262); sayS('b10',lt,wq[0],wq[1],{pale:true,dx:36,hold:2.3});

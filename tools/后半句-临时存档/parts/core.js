@@ -963,24 +963,33 @@ function thinkAt(t,t0,t1,x,y,w,h,from,fn){ var a=fade(t,t0,t1,.25); if(a<=0) ret
 /* 一个小 Clawd（想法泡里的）：整只缩小 */
 function miniCl(t,x,foot,s,o){ o=o||{}; o.sc=s; pCl(t,x,foot,o); }
 /* ---------- 夜里：整个画面暗下去，几处光那儿亮着（照《不叼了》） ---------- */
-var VEILC=null;
-function nightVeil(a,lights,col){
-  if(a<=0) return;
-  if(!VEILC) VEILC=document.createElement('canvas');
-  if(VEILC.width!==cv.width||VEILC.height!==cv.height){ VEILC.width=cv.width; VEILC.height=cv.height; }
-  var g=VEILC.getContext('2d');
-  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.globalAlpha=1;
-  g.clearRect(0,0,VEILC.width,VEILC.height);
-  g.fillStyle='rgba('+(col||'10,12,26')+','+clamp(a)+')'; g.fillRect(0,0,VEILC.width,VEILC.height);
+var VEILC=null, VQ=4;
+function smallC(c){ var w=Math.ceil(cv.width/VQ), h=Math.ceil(cv.height/VQ); if(!c) c=document.createElement('canvas'); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; } return c; }
+/* 夜色和光都是糊糊的一大团：在小四倍的画布上算好，再放大贴回来，省一大半力气 */
+/* warm：同一层里再添几团有颜色的光 [[x, y, 半径, 颜色, 几成], …]，少贴一遍 */
+function nightVeil(a,lights,col,warm){
+  if(a<=0) return; VEILC=smallC(VEILC);
+  var g=VEILC.getContext('2d'), w=VEILC.width, h=VEILC.height;
+  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='source-over'; g.globalAlpha=1; g.clearRect(0,0,w,h);
+  g.fillStyle='rgba('+(col||'10,12,26')+','+clamp(a)+')'; g.fillRect(0,0,w,h);
   g.globalCompositeOperation='destination-out';
   (lights||[]).forEach(function(L){
-    var px=X(L[0]), py=Y(L[1]), r=L[2]*CAM.z*S, k=clamp(L[3]===undefined?1:L[3]); if(r<1||k<=0) return;
+    var px=X(L[0])/VQ, py=Y(L[1])/VQ, r=L[2]*CAM.z*S/VQ, k=clamp(L[3]===undefined?1:L[3]); if(r<1||k<=0||px<-r||py<-r||px>w+r||py>h+r) return;
     var gr=g.createRadialGradient(px,py,0,px,py,r);
     gr.addColorStop(0,'rgba(0,0,0,'+k+')'); gr.addColorStop(.45,'rgba(0,0,0,'+(k*.72)+')'); gr.addColorStop(1,'rgba(0,0,0,0)');
     g.fillStyle=gr; g.fillRect(px-r,py-r,2*r,2*r);
   });
   g.globalCompositeOperation='source-over';
-  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.drawImage(VEILC,0,0);
+  (warm||[]).forEach(function(q){ var px=X(q[0])/VQ, py=Y(q[1])/VQ, r=q[2]*CAM.z*S/VQ, k=clamp(q[4]); if(k<=0||r<1||px<-r||py<-r||px>w+r||py>h+r) return; var gr=g.createRadialGradient(px,py,0,px,py,r); gr.addColorStop(0,hexA(q[3],k)); gr.addColorStop(.4,hexA(q[3],k*.42)); gr.addColorStop(1,hexA(q[3],0)); g.fillStyle=gr; g.fillRect(px-r,py-r,2*r,2*r); });
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.imageSmoothingEnabled=true; ctx.drawImage(VEILC,0,0,w,h,0,0,w*VQ,h*VQ);
+}
+/* 几团光一起「滤」上去（screen，不发灰）：[[x, y, 半径, 颜色, 几成], …] */
+var LIGHTC=null;
+function lightMany(L){
+  LIGHTC=smallC(LIGHTC); var g=LIGHTC.getContext('2d'), w=LIGHTC.width, h=LIGHTC.height, n=0;
+  g.setTransform(1,0,0,1,0,0); g.globalCompositeOperation='copy'; g.fillStyle='#000'; g.fillRect(0,0,w,h); g.globalCompositeOperation='lighter';
+  L.forEach(function(q){ var px=X(q[0])/VQ, py=Y(q[1])/VQ, r=q[2]*CAM.z*S/VQ, a=clamp(q[4]*A); if(a<=0||r<1||px<-r||py<-r||px>w+r||py>h+r) return; n++; var gr=g.createRadialGradient(px,py,0,px,py,r); gr.addColorStop(0,hexA(q[3],a)); gr.addColorStop(.45,hexA(q[3],a*.35)); gr.addColorStop(1,hexA(q[3],0)); g.fillStyle=gr; g.fillRect(px-r,py-r,2*r,2*r); });
+  if(!n) return; ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1; ctx.imageSmoothingEnabled=true; ctx.globalCompositeOperation='screen'; ctx.drawImage(LIGHTC,0,0,w,h,0,0,w*VQ,h*VQ); ctx.globalCompositeOperation='source-over';
 }
 /* ---------- 按远近排着画：脚底越靠下（越近）越后画；extra 是 [[远近, 画法], …] ---------- */
 function stage(t,P,O,extra){

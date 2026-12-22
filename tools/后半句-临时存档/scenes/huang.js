@@ -6,8 +6,8 @@ DRAW.huang=function(lt){
   if(t<14.35){
     var run=t<4.2, fx=run?lerp(120,700,stepP(t,0,4.2,46)):700, hx=run?lerp(168,760,stepP(t,0,4.2,46)):(t<5.4?lerp(760,905,stepP(t,4.2,1.2,12)):905);
     var CR=[704,moorG(704)];
-    shotK(t,[[0,200,430,1.12,340],[3.6,660,440,1.12,340],[5.4,800,430,.94,350],[11.8,800,430,.94,350],[13.4,850,440,1.02,350],[14.35,860,440,1.02,350]]);
-    if(run){ var ct=clamp(t/3.8); cam(lerp(200,690,ct),430,1.12); if(t>3.5){ var z=smooth((t-3.5)/1.6); cam(lerp(lerp(200,690,clamp(t/3.8)),800,z),lerp(430,412,z),lerp(1.12,.94,z)); } }
+    shotK(t,[[0,200,430,1.12,340],[3.6,660,440,1.12,340],[5.4,804,436,1.13,352],[11.8,804,436,1.13,352],[13.4,860,446,1.14,352],[14.35,880,446,1.14,352]]);
+    if(run){ var ct=clamp(t/3.8); cam(lerp(200,690,ct),430,1.12); if(t>3.5){ var z=smooth((t-3.5)/1.6); cam(lerp(lerp(200,690,clamp(t/3.8)),804,z),lerp(430,436-(352-320)/1.13,z),lerp(1.12,1.13,z)); } }
     var top=CR[1]-42;
     P.fen=[fx,t<3.7?moorG(fx)+hopEvery(t,0,.26,.26,11):0]; if(t>=3.7) P.fen=arcP(t,3.7,.45,[fx<700?lerp(120,700,stepP(3.7,0,4.2,46)):700,moorG(660)],[704,top],30,7);
     P.hei=[hx,moorG(hx)+(t<5.4?hopEvery(t,.13,.26,.26,11):0)];
@@ -40,7 +40,7 @@ DRAW.huang=function(lt){
     pa=a?B1.slice():A1.slice(); pb=a?A1.slice():B1.slice();
     if(mv){ var m0=pa.slice(), m1=pb.slice(); pa=arcP(t,mv[0],mv[1],m0,m1,40,8); pb=[lerp(m1[0],m0[0],stepP(t,mv[0],mv[1],8)),lerp(m1[1],m0[1],stepP(t,mv[0],mv[1],8))]; }
     P.fen=pa; P.hei=pb; O.fen.sk=O.hei.sk=.3; O.fen.col=O.hei.col='#150B1B'; O.fen.rot=O.hei.rot=-10+(mv?(t-mv[0])/mv[1]*360:0); O.fen.bl=O.hei.bl=blinkOn(t,1.6,.2)?1:0;
-    sceneW(t,'dusk',null,{G:moorG,trees:[],wd:.6,hz:840,sun:function(){ var h=horizonY(840); ctx.setTransform(S,0,0,S,0,0); var g=ctx.createRadialGradient(196,h-26,0,196,h-26,170); g.addColorStop(0,'rgba(255,240,190,.85)'); g.addColorStop(.3,'rgba(255,214,140,.4)'); g.addColorStop(1,'rgba(255,200,130,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,360,640); ctx.fillStyle='#FFF1C4'; ctx.beginPath(); ctx.arc(196,h-26,38,0,TAU); ctx.fill(); ctx.setTransform(1,0,0,1,0,0); }});
+    sceneW(t,'dusk',null,{G:moorG,trees:[],wd:.6,hz:840,sun:function(){ var h=w2s(331,moorG(331))[1]-6; ctx.setTransform(S,0,0,S,0,0); var g=ctx.createRadialGradient(182,h-26,0,182,h-26,190); g.addColorStop(0,'rgba(255,240,190,.85)'); g.addColorStop(.3,'rgba(255,214,140,.4)'); g.addColorStop(1,'rgba(255,200,130,0)'); ctx.fillStyle=g; ctx.fillRect(0,0,360,640); ctx.fillStyle='#FFF1C4'; ctx.beginPath(); ctx.arc(182,h-14,44,0,TAU); ctx.fill(); ctx.setTransform(1,0,0,1,0,0); }});
     lapwingW(t,250,318,.9,1,'#2A1834'); lapwingW(t,272,306,.8,0,'#2A1834');
     stage(t,P,O);
     return;
@@ -48,8 +48,8 @@ DRAW.huang=function(lt){
   TD.lit=1;
   if(t<23.7){
     /* 夜里：山顶上那两点亮 */
-    shotK(t,[[17.75,452,470,.44,385],[23.7,410,440,.5,385]]);
-    var l1=clamp((t-18.3)/.2), l2=clamp((t-18.7)/.2), hx2=lerp(860,560,stepP(t,18.4,5.2,52)), fx2=hx2+54;
+    shotK(t,[[17.75,322,460,.43,392],[23.7,346,440,.47,392]]);
+    var l1=clamp((t-18.3)/.2), l2=clamp((t-18.7)/.2), hx2=lerp(690,545,stepP(t,18.2,5.4,30)), fx2=hx2+56;
     var ho={lx:5,lit:1,eL:l1>0?'bar':'shut',eR:l2>0?'bar':'shut'}; if(inR(t,21.6,21.75)) ho.eL=ho.eR='shut';
     sceneW(t,'night',ho,{wd:.55,hz:820,sun:function(){ moonS(286,96,17,.9,t); starsS(t,.8); }});
     var c=chimW(180,500,ho); smokeW(t,c[0],c[1],2.4,.4,.7,SKY.night.sm);

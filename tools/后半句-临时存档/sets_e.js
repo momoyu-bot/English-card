@@ -25,6 +25,7 @@ function sceneW(t,ps,ho,o){
   var hy=horizonY(o.hz,o.par); farHills({y:hy,c:p.h1,am:30,sd:1,par:.1}); farHills({y:hy+30,c:p.h2,am:24,sd:2,par:.18});
   windLines(t,{n:Math.round(18+24*wd),a:p.wl[1]*clamp(.35+wd*.7),c:p.wl[0],y0:10,y1:Math.min(560,hy+80),sl:.1,th:2.6+1.4*wd,sp:.4+wd*.75,am:9});
   if(p.cl) cloudsS(t,{n:p.cl[3]||7,c:p.cl[0],a:p.cl[1],sp:p.cl[2]*(.4+wd),y0:16,y1:p.cl[4]||190});
+  if(ps==='sept'){ screen(function(){ glowAt(56,36,330,'#FFEBC2',.5); }); }
   if(o.back) o.back(p);
   (o.trees===undefined?TREES:o.trees||[]).forEach(function(q){ if(q[3]!=='b') return; treeW(t,q,p,G,wd); });
   if(ho){ if(ho.dim===undefined) ho.dim=p.dim; if(ho.snow===undefined) ho.snow=p.snow; if(ho.lit===undefined) ho.lit=0; if(ho.chim===undefined) ho.chim=CHIM[CUR.id]===undefined?1:CHIM[CUR.id]; houseW(t,o.hx===undefined?180:o.hx,o.hy===undefined?TOPY:o.hy,ho); }
