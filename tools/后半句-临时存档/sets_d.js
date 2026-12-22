@@ -23,6 +23,17 @@ function blowText(t,t0,text,size,x,y,o){
   });
   Object.keys(B).forEach(function(c){ var hi=[], lo=[]; B[c].forEach(function(q){ (q[4]>.6?hi:lo).push(q); }); rects(hi,c,o.a===undefined?.95:o.a); rects(lo,c,(o.a===undefined?.95:o.a)*.42); });
 }
+/* 一句话化成一道细流，顺着弯路飘过去：先抖抖索索凑出个影子（看得见有字，看不清是什么），再散开，从谁的头顶上过去
+   P0 起头，P1 弯的那一点，P2 去哪儿（画面上的点） */
+function dustFlow(t,t0,d,text,size,P0,P1,P2,o){
+  o=o||{}; var u=t-t0; if(u<0||u>d+1.4) return; var G=grains(text,size,o.step||1.5), A1=[], B1=[];
+  G.L.forEach(function(p){
+    var born=(p[0]/G.w+.5)*.5+p[2]*.16, v=u-born; if(v<0) return; var lead=(1-(p[0]/G.w+.5))*.55, q=clamp((v-.22-p[3]*.2)/(d*(.78+.3*p[2])-lead*.4)); if(q>=1) return;
+    var m=1-q, e=q*q*(1.5-.5*q), n=1-e, bx=n*n*P0[0]+2*n*e*P1[0]+e*e*P2[0], by=n*n*P0[1]+2*n*e*P1[1]+e*e*P2[1], sp=1+q*2.1, jx=(p[3]-.5)*9, jy=(p[4]-.5)*9;
+    var x=bx+p[0]*(1-.25*q)+jx*sp, y=by+p[1]*sp*.9+jy*sp+Math.sin(v*4.2+p[0]*.05)*8*q, s=(o.step||1.5)*(.72+.35*p[4]), f=clamp(v/.14)*clamp((1-q)*5); (f>.6?A1:B1).push([x-s/2,y-s/2,s,s]);
+  });
+  screen(function(){ rects(A1,o.c||'#FFF6E6',.95); rects(B1,o.c||'#FFF6E6',.45); });
+}
 /* 落回来：没有风，一粒一粒直着往下落，落在该在的地方，落成字。t1 起整句变清楚 */
 function snowText(t,t0,t1,text,size,x,y,o){
   o=o||{}; var u=t-t0; if(u<0||t>t1) return; var G=grains(text,size,o.step||1.25,o.fam), L=[], M=[], dn=o.fall||230, set=o.set||2, out=clamp((t1-t)/.6), done=clamp((u-set-.35)/.5);

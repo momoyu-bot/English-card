@@ -11,10 +11,13 @@ var SKY={
   win:{cl:['#F2F2F4',.55,12,7,220], sky:[[0,'#A3B2CC'],[.6,'#D3DAE6'],[1,'#EFE9E4']], h1:'#B4BED2', h2:'#97A4BE', g:['#CFD8E8','#8C98B4','#F2F6FB'], gr:['#6A6474','#8A8290'], he:'#5B5464', hf:[], sn:'#EEF3FA', dim:0, snow:1, wl:['#FFFFFF',.24], sm:'#DADDE6'},
   dusk:{cl:['#D9768A',.3,5,6,250], sky:[[0,'#463A6A'],[.4,'#A2577E'],[.68,'#EE8A62'],[.86,'#FFC772'],[1,'#FFE2A0']], h1:'#7A4468', h2:'#54304F', g:['#2A1A33','#1C1226','#3B2442'], gr:['#22142B','#2E1B36'], he:'#21142A', hf:[], dim:.35, snow:0, wl:['#FFE3B4',.16], sm:'#C98A94'},
   night:{cl:['#33416E',.42,22,7,210], sky:[[0,'#0F1530'],[.5,'#22305A'],[1,'#4A5680']], h1:'#2B3761', h2:'#202A4E', g:['#3A3F5C','#1B1F38','#4C5272'], gr:['#23263F','#363B58'], he:'#262742', hf:['#6B4C86','#7E5A92'], dim:.3, snow:0, wl:['#AFC0E8',.13], sm:'#7F88AC'},
+  nsnow:{cl:['#33416E',.4,16,6,200], sky:[[0,'#0F1530'],[.5,'#22305A'],[1,'#5A678F']], h1:'#36436E', h2:'#28345C', g:['#8E9CC2','#3A4570','#B4C1DE'], gr:['#23263F','#3A3F5C'], he:'#262742', hf:[], sn:'#A9B7D6', dim:.28, snow:.9, wl:['#C5D2F0',.15], sm:'#8A94B8'},
   grey:{cl:['#979EB0',.5,14,8,220], sky:[[0,'#7E879C'],[.6,'#AEB4C2'],[1,'#CFCFD2']], h1:'#9AA2B4', h2:'#838CA2', g:['#C3CBDA','#7C86A0','#E6ECF4'], gr:['#565266','#77707E'], he:'#4C475A', hf:[], sn:'#E3E9F2', dim:.08, snow:.9, wl:['#FFFFFF',.2], sm:'#B9BECB'}
 };
 /* 一整个外景：天、远山、风、（房子）、地、草。ho 是房子的样子（不写就没有房子）。
    o.wd 风多大；o.back(…) 画在房子后头的；o.trees 树；o.snowfall 雪；o.G 换一条地面线；o.front 草画在最前头几成 */
+/* 烟囱：那天夜里喊豁了一个角，以后一直豁着 */
+var CHIM={wai:0,huang:0,gu:0,hou:0};
 function sceneW(t,ps,ho,o){
   o=o||{}; var p=typeof ps==='string'?SKY[ps]:ps, G=o.G||hillG, wd=o.wd===undefined?1:o.wd;
   skyS(p.sky); if(o.sun) o.sun(p);
@@ -23,7 +26,7 @@ function sceneW(t,ps,ho,o){
   if(p.cl) cloudsS(t,{n:p.cl[3]||7,c:p.cl[0],a:p.cl[1],sp:p.cl[2]*(.4+wd),y0:16,y1:p.cl[4]||190});
   if(o.back) o.back(p);
   (o.trees===undefined?TREES:o.trees||[]).forEach(function(q){ if(q[3]!=='b') return; treeW(t,q,p,G,wd); });
-  if(ho){ if(ho.dim===undefined) ho.dim=p.dim; if(ho.snow===undefined) ho.snow=p.snow; if(ho.lit===undefined) ho.lit=0; houseW(t,o.hx===undefined?180:o.hx,o.hy===undefined?TOPY:o.hy,ho); }
+  if(ho){ if(ho.dim===undefined) ho.dim=p.dim; if(ho.snow===undefined) ho.snow=p.snow; if(ho.lit===undefined) ho.lit=0; if(ho.chim===undefined) ho.chim=CHIM[CUR.id]===undefined?1:CHIM[CUR.id]; houseW(t,o.hx===undefined?180:o.hx,o.hy===undefined?TOPY:o.hy,ho); }
   if(o.mid) o.mid(p);
   heathW(t,G,{c:p.he,f:p.hf,sn:p.sn,wd:wd,dn:3,sp:o.hsp||50,dens:o.hd===undefined?.5:o.hd});
   groundW(G,{c:p.g[0],c2:p.g[1],top:p.g[2],th:p.snow?16:7,dp:o.dp||420});

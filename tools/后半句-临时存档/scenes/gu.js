@@ -49,5 +49,4 @@ DRAW.gu=function(lt){
   stormSnow(t,{n:80,sp:.8+.6*g,a:.95});
   if(g>.05) gustFx(t,gA-.05,1.2,{a:.6,n:10,y0:200,y1:560,c:'#FFFFFF'});
   sayS('e8',lt,P.fen[0]+2,P.fen[1]-48,{dx:-4}); if(P.cat) sayS('e12',lt,P.cat[0]-2,P.cat[1]-50,{dx:-30,max:170});
-  markOver(t,'hei',P,O,'dots',21.9,1.5);
 };
