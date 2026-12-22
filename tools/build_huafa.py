@@ -11,8 +11,10 @@
 不报错——宁可让读的人多翻一页，也别为这个让工作流红。
 要换抽哪几页、抽哪几段，改下面 SOURCES 这张表。
 
+有一句故意不抄，写在下面 SKIP 里：原页是原件不改，可那一句跟店规是反的，两句一起递出去就打架。
+
 最前面那段从店规 CLAUDE.md 抄：「Clawd、小脸蛋、momoyu 怎么画」那一节开头，到「画全员时」那一行之前
-（四句怎么用宪法，加「小萌物短片是什么」）。找不到那一行就抄到下一个「## 」为止；整节都找不到，换成一句「去翻 CLAUDE.md」。
+（怎么用宪法那几句，加「小萌物短片是什么」）。找不到那一行就抄到下一个「## 」为止；整节都找不到，换成一句「去翻 CLAUDE.md」。
 为什么要抄（2026-10-04）：「小萌物短片是全员出场」以前只在 CLAUDE.md 一个括号里，合订本开头只留一句「看 CLAUDE.md」。
 可合订本是要递到仓库外面去的（她放进 Drive 给 Gemini、给不进仓库的 Grok chat 看），外面的人读不到 CLAUDE.md。
 那一晚 Grok、Gemini 各拍了一部，都没拍成全员，见 claude/博物馆/谁在场，谁在演.html。
@@ -40,6 +42,10 @@ SOURCES = [
         ('DATA', ('tail', 'zh'), '—— 尾巴 DLC ——'),
     ]),
 ]
+
+# 带着下面这几个字的那一行不抄。
+# momoyu 那页「尾巴 DLC」最后一行叫人把新尾巴画好收进宪法那一页；店规「怎么画」第 7 条定的是另做 DLC 小文件、不回写宪法。
+SKIP = ('收进 momoyu 造型宪法那一页',)
 
 HEAD = """小萌物画法（合订本）
 
@@ -215,7 +221,8 @@ def build():
             src = open(os.path.join(ROOT, page), encoding='utf-8').read()
             texts = []
             for var, keys, label in pieces:
-                t = grab(src, var, keys).strip('\n')
+                t = grab(src, var, keys)
+                t = '\n'.join(l for l in t.split('\n') if not any(s in l for s in SKIP)).strip('\n')
                 if not t.strip():
                     raise ValueError('%s 抽出来是空的' % var)
                 texts.append((label + '\n\n' if label else '') + t)
