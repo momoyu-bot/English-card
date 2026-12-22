@@ -95,15 +95,17 @@ function markCells(){
     return L.slice(0,MARKS_N);
   });
 }
-/* 划到第 n 道。多出来的几道接着往同一张画布上添，不用每格重划 */
-var MK={c:null,n:0,key:''};
-function marksW(n,zq){
-  n=Math.max(0,Math.min(MARKS_N,Math.round(n))); if(!n) return;
-  var L=markCells(), key=zq+'|'+cv.width, x0=-50, y0=104, w=470, h=352;
-  if(MK.key!==key||n<MK.n){ MK.c=document.createElement('canvas'); MK.c.width=Math.ceil(w*zq*S); MK.c.height=Math.ceil(h*zq*S); MK.n=0; MK.key=key; }
-  if(n>MK.n){ var g=MK.c.getContext('2d'), k=zq*S; g.setTransform(k,0,0,k,-x0*k,-y0*k); g.strokeStyle='#C99A84'; g.lineWidth=.78; g.lineCap='butt'; g.globalAlpha=.62; g.beginPath();
-    for(var i=MK.n;i<n;i++){ var q=L[i]; g.moveTo(q[0],q[1]+q[2]); g.lineTo(q[0]+q[2]*q[3],q[1]); } g.stroke(); MK.n=n; }
-  worldT(); ctx.transform(1,0,-RSK,1,RSK*RF,0); ctx.globalAlpha=A>1?1:A; ctx.drawImage(MK.c,x0,y0,w,h); ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
+/* 近景只画用得着的那一块，省地方：[x, y, 宽, 高] */
+var REG={all:[-90,40,560,740], bed:[-76,96,330,470]};
+/* 划到第 n 道。多出来的几道接着往同一张画布上添，不用每格重划。st 'on' 是小紫数过的那些，亮的 */
+var MKS={};
+function marksW(n,zq,rg,st,a){
+  n=Math.max(0,Math.min(MARKS_N,Math.round(n))); if(!n||a<=0) return;
+  var L=markCells(), q0=REG[rg||'all'], x0=Math.max(-50,q0[0]), y0=104, w=Math.min(420,q0[0]+q0[2])-x0, h=352, id=(rg||'all')+(st||''), key=zq+'|'+cv.width, M=MKS[id];
+  if(!M||M.key!==key||n<M.n){ M=MKS[id]={c:document.createElement('canvas'),n:0,key:key}; M.c.width=Math.ceil(w*zq*S); M.c.height=Math.ceil(h*zq*S); }
+  if(n>M.n){ var g=M.c.getContext('2d'), k=zq*S; g.setTransform(k,0,0,k,-x0*k,-y0*k); g.strokeStyle=st==='on'?'#FFE3B0':'#C99A84'; g.lineWidth=st==='on'?.95:.78; g.lineCap='butt'; g.globalAlpha=st==='on'?.95:.62; g.beginPath();
+    for(var i=M.n;i<n;i++){ var q=L[i]; if(q[0]<x0-3||q[0]>x0+w+3) continue; g.moveTo(q[0],q[1]+q[2]); g.lineTo(q[0]+q[2]*q[3],q[1]); } g.stroke(); M.n=n; }
+  worldT(); ctx.transform(1,0,-RSK,1,RSK*RF,0); ctx.globalAlpha=clamp(A*(a===undefined?1:a)); ctx.drawImage(M.c,x0,y0,w,h); ctx.globalAlpha=1; ctx.setTransform(1,0,0,1,0,0);
 }
 /* 屋子不动的那些：墙、梁、壁炉、柜子床、碗柜、石板地。窗洞是空的，透出外头 */
 function roomStatic(){
@@ -145,8 +147,8 @@ function roomStatic(){
   /* 两扇窗：石头窗框，外宽里窄 */
   [LWN,RWN].forEach(function(w){ R(w.x-7,w.y-8,w.w+14,w.h+14,'#8C5746'); R(w.x-7,w.y-8,w.w+14,3,'#A56C58'); R(w.x-3.4,w.y-3.4,w.w+6.8,w.h+6.8,'#4B2B25'); R(w.x-12,w.y+w.h+3,w.w+24,8,WD3); R(w.x-12,w.y+w.h+3,w.w+24,2.4,'#7E5A4A'); R(w.x-12,w.y+w.h+10,w.w+24,2,WD2); });
   /* 石板地 */
-  R(-90,452,560,220,'#3A292B'); var FL=[452,468,490,520,560,612,680];
-  for(j=0;j<6;j++){ var y0=FL[j], y1=FL[j+1], sp=(46+j*13), of=(j%2)*sp*.5; for(i=-4;i<12;i++){ var cx0=180, xa=cx0+(i*sp-of-120)*(1), v=h1(j*31+i*7); R(xa+1,y0+1,sp-2,y1-y0-2,v<.33?'#46333459'.slice(0,7):v<.66?'#402E30':'#4B3838'); R(xa+1,y0+1,sp-2,1.4,'rgba(255,220,200,.07)'); } }
+  R(-90,452,560,330,'#3A292B'); var FL=[452,468,490,520,560,612,680,766];
+  for(j=0;j<7;j++){ var y0=FL[j], y1=FL[j+1], sp=(46+j*13), of=(j%2)*sp*.5; for(i=-4;i<12;i++){ var cx0=180, xa=cx0+(i*sp-of-120)*(1), v=h1(j*31+i*7); R(xa+1,y0+1,sp-2,y1-y0-2,v<.33?'#46333459'.slice(0,7):v<.66?'#402E30':'#4B3838'); R(xa+1,y0+1,sp-2,1.4,'rgba(255,220,200,.07)'); } }
   R(110,452,140,13,'#6B544C'); R(110,452,140,2.6,'#8A7067'); R(110,464,140,2,'#2A1C1D');
   /* 把两个窗洞挖空 */
   ctx.setTransform(1,0,0,1,0,0); [LWN,RWN].forEach(function(w){ var x0=Math.round(X(w.x)), y0=Math.round(Y(w.y)); ctx.clearRect(x0,y0,Math.round(X(w.x+w.w))-x0,Math.round(Y(w.y+w.h))-y0); });
@@ -187,11 +189,14 @@ function shuttersW(t,w,o){
 }
 /* 整间屋子。o.L / o.R 两扇窗（见上头两个函数）；o.fire 火多旺；o.hw 那一声多响；o.marks 墙上划到第几道；o.zq 这一场镜头最近推到几倍 */
 function roomW(t,o){
-  o=o||{}; var zq=o.zq||1, LO=o.L||{}, RO=o.R||{}, jt=o.hw>0?((Math.floor(t*22)%2)?.7:-.7)*o.hw:0;
+  /* 镜头推近、只看得见床边那一块的时候，换一张更细的 */
+  o=o||{}; var vb=viewX(0), vc=viewY(0), rb=REG.bed, near=!o.reg&&o.near!==0&&CAM.z>1.45&&vb[0]>rb[0]+34&&vb[1]<rb[0]+rb[2]-2&&vc[0]>rb[1]&&vc[1]<rb[1]+rb[3]; if(near) o.reg='bed';
+  var zq=near?2.05:(o.zq||1.25), LO=o.L||{}, RO=o.R||{}, jt=o.hw>0?((Math.floor(t*22)%2)?.7:-.7)*o.hw:0;
   if(jt) CAM.y+=jt;
   windowW(t,LWN,LO); windowW(t,RWN,RO);
-  blit(layer('room',-90,40,560,620,zq,roomStatic),RSK,RF);
-  marksW(o.marks===undefined?MARKS_N:o.marks,zq);
+  var rg=REG[o.reg||'all']; blit(layer('room'+(o.reg||''),rg[0],rg[1],rg[2],rg[3],zq,roomStatic),RSK,RF);
+  marksW(o.marks===undefined?MARKS_N:o.marks,zq,o.reg);
+  if(o.on>0) marksW(o.on,zq,o.reg,'on',o.onA);
   shuttersW(t,LWN,LO); shuttersW(t,RWN,RO);
   hearthFire(t,o.fire===undefined?1:o.fire,o.hw||0);
   if(jt) CAM.y-=jt;
