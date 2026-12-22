@@ -29,5 +29,5 @@ main 2026-09-27 改写过历史，把一笔署成错邮箱的提交改回了她�
 
 ## 谁读哪份
 
-- cc 在云端读 `CLAUDE.md`，有它就不读 `AGENTS.md`；反重力 `AGENTS.md` 和 `GEMINI.md` 都读。没见到 `CLAUDE.md` 正文的，按 `AGENTS.md` 开头打开全文。
+- cc 在云端读 `CLAUDE.md`，有它就不读 `AGENTS.md`；build 同目录两份都读；反重力 `AGENTS.md` 和 `GEMINI.md` 都读。没见到 `CLAUDE.md` 正文的，按 `AGENTS.md` 开头打开全文。
 - 云端不能依赖这台电脑的全局文件；共用底线放仓库，本地入口只留跨项目偏好、机器配置和不能公开的技术信息。
