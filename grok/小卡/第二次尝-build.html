@@ -869,35 +869,41 @@ function synth(ac,dest,e,when){
   g._nodes=nodes;
   return g;
 }
-var AC=null,master=null,pumpId=null,audioT0=0,audioF0=0,nextIdx=0,live=[],audioGen=0;
+var AC=null,gate=null,master=null,pumpId=null,audioT0=0,audioF0=0,nextIdx=0,live=[],audioGen=0;
 function track(node){if(node) live.push(node);}
+function silenceParam(param){
+  if(!param||!AC) return;
+  var now=AC.currentTime;
+  try{param.cancelScheduledValues(now);}catch(err){}
+  try{param.setValueAtTime(0,now);}catch(err){}
+  try{param.value=0;}catch(err){}
+}
 function killNode(n){
   if(!n) return;
   var kids=n._nodes,i;
   if(kids) for(i=0;i<kids.length;i++) killNode(kids[i]);
-  if(n.gain&&n.context){
-    try{
-      n.gain.cancelScheduledValues(n.context.currentTime);
-      n.gain.setValueAtTime(0,n.context.currentTime);
-    }catch(err){}
-  }
+  if(n.gain) silenceParam(n.gain);
   try{n.disconnect();}catch(err){}
   try{n.stop(0);}catch(err){}
 }
 function audioStop(){
   audioGen++;
   if(pumpId){clearInterval(pumpId);pumpId=null;}
+  if(gate) silenceParam(gate.gain);
   var nodes=live,i;
   live=[];
   for(i=0;i<nodes.length;i++) killNode(nodes[i]);
-  if(master&&AC){
-    try{
-      master.gain.cancelScheduledValues(AC.currentTime);
-      master.gain.setValueAtTime(0,AC.currentTime);
-    }catch(err){}
+  if(master){
+    silenceParam(master.gain);
     try{master.disconnect();}catch(err){}
   }
   master=null;
+}
+function ensureGate(){
+  if(gate||!AC) return;
+  gate=AC.createGain();
+  gate.gain.value=0;
+  gate.connect(AC.destination);
 }
 function ensureAC(){
   var C=window.AudioContext||window.webkitAudioContext;
@@ -923,12 +929,15 @@ function audioStart(t){
   if(!soundOn) return;
   if(!ensureAC()) return;
   audioStop();
+  ensureGate();
   var gen=audioGen;
   master=AC.createGain();
   master.gain.setValueAtTime(1,AC.currentTime);
-  master.connect(AC.destination);
+  master.connect(gate);
   function arm(){
-    if(gen!==audioGen||!master||!AC) return;
+    if(gen!==audioGen||!master||!gate||!AC) return;
+    gate.gain.cancelScheduledValues(AC.currentTime);
+    gate.gain.setValueAtTime(1,AC.currentTime);
     audioF0=t;
     audioT0=AC.currentTime+0.04;
     nextIdx=0;
