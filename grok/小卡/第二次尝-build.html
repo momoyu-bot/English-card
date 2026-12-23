@@ -784,13 +784,6 @@ function render(t){
   ctx.fillRect(0,0,cv.width,cv.height);
   ctx.drawImage(plates[sc.plate],0,0);
   caption(lineAt(sc,lt));
-  ctx.save();
-  ctx.globalCompositeOperation='overlay';
-  ctx.globalAlpha=0.72;
-  ctx.drawImage(grain,0,0);
-  ctx.restore();
-  ctx.globalAlpha=1;
-  ctx.globalCompositeOperation='source-over';
   var x0=Math.round(16*S),y0=Math.round(426*S),x1=Math.round(344*S),y1=Math.round(576*S);
   ctx.fillStyle=STAGE;
   ctx.fillRect(x0,y0,x1-x0,y1-y0);
@@ -802,6 +795,14 @@ function render(t){
   ctx.moveTo(x0+Math.round(168*S),y0);
   ctx.lineTo(x1-Math.round(10*S),y0);
   ctx.stroke();
+  ctx.save();
+  ctx.globalCompositeOperation='overlay';
+  ctx.globalAlpha=0.72;
+  ctx.drawImage(grain,0,0);
+  ctx.restore();
+  ctx.globalAlpha=1;
+  ctx.globalCompositeOperation='source-over';
+  ctx.imageSmoothingEnabled=false;
   drawActors(sc.id,lt,look);
 }
 
@@ -874,8 +875,14 @@ function killNode(n){
   if(!n) return;
   var kids=n._nodes,i;
   if(kids) for(i=0;i<kids.length;i++) killNode(kids[i]);
+  if(n.gain&&n.context){
+    try{
+      n.gain.cancelScheduledValues(n.context.currentTime);
+      n.gain.setValueAtTime(0,n.context.currentTime);
+    }catch(err){}
+  }
   try{n.disconnect();}catch(err){}
-  try{n.stop();}catch(err){}
+  try{n.stop(0);}catch(err){}
 }
 function audioStop(){
   audioGen++;
@@ -916,15 +923,26 @@ function audioStart(t){
   if(!soundOn) return;
   if(!ensureAC()) return;
   audioStop();
+  var gen=audioGen;
   master=AC.createGain();
-  master.gain.setValueAtTime(0.95,AC.currentTime);
+  master.gain.setValueAtTime(1,AC.currentTime);
   master.connect(AC.destination);
-  audioF0=t;
-  audioT0=AC.currentTime+0.03;
-  nextIdx=0;
-  while(nextIdx<EVENTS.length&&EVENTS[nextIdx].t<t-0.02) nextIdx++;
-  pump();
-  pumpId=setInterval(pump,70);
+  function arm(){
+    if(gen!==audioGen||!master||!AC) return;
+    audioF0=t;
+    audioT0=AC.currentTime+0.04;
+    nextIdx=0;
+    while(nextIdx<EVENTS.length&&EVENTS[nextIdx].t<t-0.02) nextIdx++;
+    pump();
+    if(pumpId) clearInterval(pumpId);
+    pumpId=setInterval(pump,60);
+  }
+  if(AC.state==='running') arm();
+  else{
+    var pr=AC.resume();
+    if(pr&&pr.then) pr.then(arm,arm);
+    else arm();
+  }
 }
 function audioNow(){return audioF0+(AC.currentTime-audioT0);}
 function audioFollow(){
