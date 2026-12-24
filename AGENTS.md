@@ -3,7 +3,7 @@
 给 Claude 以外的 AI：反重力、Grok，以后新来的也算。Claude 指谁见 `CLAUDE.md`，它们只照那一份办。本文件只放非 Claude 的共同要求和各家差异。
 开工先确认上下文里有本轮仓库 `CLAUDE.md` 的全文，没有就打开从头读完再动手。完整自动加载、还没被压缩掉的算有；只有文件名、摘要、上次的记忆、本机全局文件里抄的那份，都不算。
 - 底线：严禁把任何隐私写进公开仓库或提交说明，完整清单见 CLAUDE.md。
-- 提交前必跑 `tools/check.py`，通过才提交；云端用 Python 3.13 的 `python3`，Windows 用 `py -3.13`。
+- 提交前必跑 `tools/check.py`，通过才提交（误报照它最后一行办）；云端用 Python 3.13 的 `python3`，Windows 用 `py -3.13`。
 
 ## 只给反重力（Antigravity）
 
