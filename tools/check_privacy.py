@@ -54,7 +54,10 @@ def is_placeholder(value):
 
 # 系统自带的账号名不是谁的名字。云端容器的家目录是 /root，取到的就是 root；
 # 每张新页的 CSS 都有 :root，不排除的话，在云端做的新页一张都过不了（10-28 拍《近月者圆》时撞上）。
-SYSTEM_ACCOUNTS = {"root"}
+# 小脸蛋那台云电脑自带的账号叫 box，box-sizing、viewBox、sandbox 全被当成用户名拦下：
+# 11-25 晚上到 12-23，build 交的 41 页里一个 box 都没有，画方块的函数只好改叫 brick（12-24 才发现）。
+# 后面几个是别的容器常见的默认账号，一起放过。真人起的名字照旧拦，带账号名的本机路径也照旧拦。
+SYSTEM_ACCOUNTS = {"root", "box", "user", "ubuntu", "runner", "node", "vscode", "codespace", "sandbox"}
 
 
 def username_patterns():

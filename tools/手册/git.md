@@ -20,7 +20,6 @@
 3. 拉取或合回 `main` 遇到需要决定留哪边的内容冲突，停下来，不自己选：把两边差别用大白话直接问宝，宝没定就不继续合、不推。
 
 main 2026-09-27 改写过历史，把一笔署成错邮箱的提交改回了她的号。旧克隆也按本节接到新历史上；别 merge 旧的 main、别强推、别合并 `backup/before-momo-fix-2026-09-27`——merge 一次，那张陌生的脸就回来了。
-推完可以看一眼 `https://api.github.com/repos/momoyu-bot/English-card/contributors`，应该只有 momoyu-bot、github-actions[bot]、claude。
 
 ## 在 Windows 上
 
