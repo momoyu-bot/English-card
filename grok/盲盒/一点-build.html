@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一点</title>
+<meta name="description" content="圆脸停在一点。点一下，针就跟着现在走。">
+<style>
+  :root {
+    --ink: #1c1620;
+    --face: #fff3e8;
+    --dust: #e7d8cc;
+    --quiet: #b3a399;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--face);
+  }
+  body {
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", "STSong", "Source Han Serif SC", serif;
+  }
+  .stage {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(1.5rem + env(safe-area-inset-top)) 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+  }
+  .clock-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.25rem;
+    max-width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+  }
+  .clock-button:focus-visible {
+    outline: 2px solid var(--face);
+    outline-offset: 8px;
+  }
+  .clock-face {
+    display: block;
+    width: min(82vw, 26rem);
+    height: auto;
+    shape-rendering: crispEdges;
+  }
+  .clock-disc { fill: var(--face); }
+  .clock-hand { fill: var(--ink); }
+  .clock-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .clock-time {
+    font-size: 1.35rem;
+    line-height: 1.45;
+    letter-spacing: 0.12em;
+  }
+  .clock-sub {
+    color: var(--dust);
+    font-size: 0.95rem;
+    line-height: 1.5;
+    letter-spacing: 0.08em;
+  }
+  .clock-hint {
+    color: var(--quiet);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    letter-spacing: 0.06em;
+  }
+</style>
+</head>
+<body>
+<main class="stage">
+  <button type="button" class="clock-button" id="clock" aria-pressed="true">
+    <svg class="clock-face" id="face" viewBox="0 0 42 48" aria-hidden="true"></svg>
+    <span class="clock-copy">
+      <span class="clock-time" id="time">一点整</span>
+      <span class="clock-sub" id="sub">你发来的那一张</span>
+      <span class="clock-hint" id="hint">点一下，跟着现在走</span>
+    </span>
+  </button>
+</main>
+<script>
+(function () {
+  var W = 42, H = 48, CX = 20.5, CY = 23.2, R = 16.2;
+  var WEEK = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  var DIGIT = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+  var held = true;
+  var timer = 0;
+  var face = document.getElementById("face");
+  var timeEl = document.getElementById("time");
+  var subEl = document.getElementById("sub");
+  var hintEl = document.getElementById("hint");
+  var button = document.getElementById("clock");
+
+  function cnNumber(n) {
+    if (n < 10) return DIGIT[n];
+    if (n === 10) return "十";
+    if (n < 20) return "十" + DIGIT[n - 10];
+    var tens = Math.floor(n / 10);
+    var ones = n % 10;
+    return DIGIT[tens] + "十" + (ones ? DIGIT[ones] : "");
+  }
+
+  function periodName(h) {
+    if (h < 1 || h >= 23) return "深夜";
+    if (h < 5) return "凌晨";
+    if (h < 8) return "清晨";
+    if (h < 11) return "上午";
+    if (h < 13) return "中午";
+    if (h < 18) return "下午";
+    return "晚上";
+  }
+
+  function hourWord(h) {
+    var h12 = h % 12;
+    if (h12 === 0) return "十二";
+    if (h12 === 2) return "两";
+    return cnNumber(h12);
+  }
+
+  function spoken(date) {
+    var h = date.getHours();
+    var m = date.getMinutes();
+    var minute = m === 0 ? "整" : (m < 10 ? "零" + DIGIT[m] + "分" : cnNumber(m) + "分");
+    return periodName(h) + hourWord(h) + "点" + minute;
+  }
+
+  function dateLine(date) {
+    return (date.getMonth() + 1) + "月" + date.getDate() + "日 · " + WEEK[date.getDay()];
+  }
+
+  function raster(hours, minutes, seconds) {
+    var grid = new Uint8Array(W * H);
+    var r2 = R * R;
+    var y, x, dx, dy;
+    for (y = 0; y < H; y++) {
+      for (x = 0; x < W; x++) {
+        dx = x + 0.5 - CX;
+        dy = y + 0.5 - CY;
+        if (dx * dx + dy * dy <= r2) grid[y * W + x] = 1;
+      }
+    }
+    function stamp(deg, length, half) {
+      var ang = deg * Math.PI / 180;
+      var ux = Math.sin(ang);
+      var uy = -Math.cos(ang);
+      var px = -uy;
+      var py = ux;
+      var limit = (R - 1.05) * (R - 1.05);
+      var capR = half * 0.85;
+      var along, side;
+      for (y = 0; y < H; y++) {
+        for (x = 0; x < W; x++) {
+          dx = x + 0.5 - CX;
+          dy = y + 0.5 - CY;
+          if (dx * dx + dy * dy > limit) continue;
+          along = dx * ux + dy * uy;
+          side = dx * px + dy * py;
+          if ((along >= 1.6 && along <= length && Math.abs(side) <= half) ||
+              (along > 0 && (along - length) * (along - length) + side * side <= capR * capR)) {
+            grid[y * W + x] = 2;
+          }
+        }
+      }
+    }
+    var hourAngle = ((hours % 12) + minutes / 60 + seconds / 3600) * 30;
+    var minuteAngle = (minutes + seconds / 60) * 6;
+    stamp(minuteAngle, 13.2, 1.15);
+    stamp(hourAngle, 9.4, 1.45);
+    return grid;
+  }
+
+  function draw(hours, minutes, seconds) {
+    var grid = raster(hours, minutes, seconds);
+    var parts = [];
+    var y, x, v, w;
+    for (y = 0; y < H; y++) {
+      x = 0;
+      while (x < W) {
+        v = grid[y * W + x];
+        if (!v) { x += 1; continue; }
+        w = 1;
+        while (x + w < W && grid[y * W + x + w] === v) w += 1;
+        parts.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="1" class="' +
+          (v === 2 ? "clock-hand" : "clock-disc") + '"></rect>');
+        x += w;
+      }
+    }
+    face.innerHTML = parts.join("");
+  }
+
+  function show(date) {
+    if (!date) {
+      draw(1, 0, 0);
+      timeEl.textContent = "一点整";
+      subEl.textContent = "你发来的那一张";
+      hintEl.textContent = "点一下，跟着现在走";
+      button.setAttribute("aria-pressed", "true");
+      button.setAttribute("aria-label", "一点整。点一下，跟着现在走");
+      return;
+    }
+    draw(date.getHours(), date.getMinutes(), date.getSeconds());
+    var line = spoken(date);
+    timeEl.textContent = line;
+    subEl.textContent = dateLine(date);
+    hintEl.textContent = "点一下，停回一点";
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-label", line + "。点一下，停回一点");
+  }
+
+  function tick() {
+    show(new Date());
+  }
+
+  button.addEventListener("click", function () {
+    held = !held;
+    if (timer) {
+      window.clearInterval(timer);
+      timer = 0;
+    }
+    if (held) {
+      show(null);
+      return;
+    }
+    tick();
+    timer = window.setInterval(tick, 1000);
+  });
+
+  show(null);
+})();
+</script>
+</body>
+</html>
