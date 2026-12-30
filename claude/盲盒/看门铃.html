@@ -15,6 +15,11 @@
      人数忽然往上涨，就是真有人进得去，也喊。
   问的网址别加 with_counts：加了会拿到最多五分钟前的旧答案，不加的每次都是新的，人数在 profile 里。
 
+  人数那一栏没写进官方文档，哪天读不到了，才去问带 with_counts 的那个顶一下；都读不到就明说“数不到人”，不瞎猜。
+
+  喊人全靠眼睛看（声音默认关着）：右下角弹一张大图，隔几秒换个颜色再弹；
+  另外能浮一个小窗在所有窗口最上面，门一开整块变红变黄。
+
   盯门的钟放在 Worker 里：标签页切到后台，页面自己的钟会被 Chrome 拖慢到一分钟一下，Worker 的不会。
   网址结尾 #邀请码 可以换门。
 -->
@@ -180,7 +185,7 @@
 
   <ul class="list">
     <li><strong>弹窗</strong><span id="r-pop"></span></li>
-    <li><strong>声音</strong><span id="r-snd"></span><button class="text" id="snd"></button></li>
+    <li id="l-mini"><strong>小窗</strong><span>浮在所有窗口最上面，门一开就整块变红</span><button class="text" id="mini">浮出来</button></li>
     <li><strong>DC</strong><span>在这个浏览器里先<a href="https://discord.com/login" target="_blank" rel="noopener">登好</a>，门开了少一步</span></li>
     <li><strong>标签页</strong><span>右键它，点“固定”，就不容易被 Chrome 收走</span></li>
   </ul>
@@ -189,10 +194,26 @@
     <p>先看网址左边的小图标，把“通知”改成允许。</p>
     <p>还是没有，就去电脑的设置里找“通知”，打开 Google Chrome 那一项，再把“勿扰”关掉。</p>
   </details>
+  <details><summary>想让它出声</summary><p><span id="r-snd"></span>　<button class="text" id="snd"></button></p></details>
   <details><summary>今天的动静</summary><ol id="log"></ol></details>
   <details><summary>换一扇门</summary><p>现在盯的是 <span id="which"></span>。<button class="text" id="swap">换别的</button></p></details>
 </main>
 
+<script id="miniskin" type="text/plain">
+html,body{height:100%;margin:0;overflow:hidden}
+a{display:flex;align-items:center;justify-content:center;gap:10px;height:100%;background:#F5EFF3;color:#33254A;text-decoration:none;cursor:default;user-select:none;
+  font-family:system-ui,"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;white-space:nowrap}
+span{display:flex;align-items:center;justify-content:center;gap:5px;width:26px;height:34px;border-radius:13px 13px 2px 2px;background:#4A3568}
+i{width:4px;height:7px;border-radius:50%;background:#FFF9EE;animation:look 7s infinite}
+@keyframes look{0%,46%,54%,100%{transform:none}50%{transform:scaleY(.1)}}
+b{font-size:17px;font-weight:600} small{font-size:13px;color:#665577;min-width:4em}
+.idle i,.blind i{animation:none;transform:scaleY(.15)}
+.ring span{display:none}
+.ring a{flex-direction:column;gap:0;cursor:pointer;background:#D4002A;color:#FFE14D;animation:hot 1.1s steps(1) infinite}
+.ring b{font-size:min(23vw,46vh);line-height:1.12;font-weight:800} .ring small{font-size:min(9vw,19vh);font-weight:700;color:inherit}
+@keyframes hot{0%{background:#D4002A;color:#FFE14D}50%{background:#FFD400;color:#8A0018}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</script>
 <script id="eye" type="text/plain">
 let code='', gap=0, on=false, timer=0, beat=0, back=0;
 const hour=()=>Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
@@ -209,7 +230,14 @@ async function look(){
     m.status=r.status;
     if(r.status===200){
       const d=await r.json(), g=d.guild, p=d.profile||{};
-      if(g&&g.features){m.ok=true;m.sign=g.features.includes('INVITES_DISABLED');m.name=g.name||'';m.n=p.member_count||0;m.t=Date.now()}
+      if(g&&g.features){
+        m.ok=true;m.sign=g.features.includes('INVITES_DISABLED');m.name=g.name||'';m.n=p.member_count>0?p.member_count:0;
+        if(!m.n)try{
+          const q=await fetch(r.url+'?with_counts=true',{credentials:'omit',signal:stop.signal}), n=q.ok?(await q.json()).approximate_member_count:0;
+          m.n=n>0?n:0;
+        }catch(e){}
+        m.t=Date.now();
+      }
     }
   }catch(e){m.status=0}
   clearTimeout(cut);
@@ -240,23 +268,24 @@ const codeOf=s=>{ // 整条链接、半条链接、光一个邀请码都认
 };
 let hash='';try{hash=decodeURIComponent(location.hash.slice(1))}catch(e){}
 let code=codeOf(hash)||keep.get('code','');
-let sound=keep.get('sound',true), on=false, looks=0, last=null, name='';
+let sound=keep.get('sound',false), on=false, looks=0, last=null, name='';
 const invite=()=>'https://discord.gg/'+code;
 
 /* ---------- 认门：只在这里判断 ---------- */
 const RISE=3, WINDOW=130e3, FLAT=180e3;   // 两分钟里多三个人，算有人进得去；三分钟不动，算又停了
-const fresh=()=>({sign:null,seen:[],phase:'peek',since:0,moved:0,from:0,blind:0});
+const fresh=()=>({sign:null,seen:[],phase:'peek',since:0,moved:0,from:0,blind:0,lost:0});
 let door=fresh();
 function judge(d,m){
   if(!m.ok){d.blind++;return ''}
   d.blind=0;
   if(!d.since)d.since=m.t;
-  if(m.n)d.seen.push([m.t,m.n]);
+  if(m.n){d.seen.push([m.t,m.n]);d.lost=0}else d.lost++;   // 没数到的不记账，不然下一眼会被当成人数暴涨
   while(d.seen.length&&m.t-d.seen[0][0]>WINDOW)d.seen.shift();
   const low=d.seen.length?Math.min(...d.seen.map(x=>x[1])):m.n, before=d.sign;
   d.sign=m.sign;
   if(m.sign){d.phase='closed';return before===false?'shut':''}
   if(before===true){d.phase='open';d.moved=m.t;d.from=low;return 'sign'}
+  if(!m.n){if(d.phase!=='open')d.phase='peek';return ''}   // 没数到人，不下结论
   if(m.n-low>=RISE){
     if(d.phase==='open'){if(!d.top||m.n>d.top)d.moved=m.t;d.top=m.n;return ''}
     d.phase='open';d.moved=m.t;d.from=low;d.top=m.n;return 'crowd';
@@ -272,6 +301,7 @@ function judge(d,m){
 /* ---------- 声音：叮咚，一次排好一整分钟，后台也不会断 ---------- */
 let ac=null, notes=[];
 function wake(){
+  if(!sound)return;
   try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().then(ready,()=>{})}catch(e){}
 }
 function hush(){notes.forEach(o=>{try{o.stop()}catch(e){}});notes=[]}
@@ -296,14 +326,58 @@ const picture=(()=>{try{
   x.fillStyle='#FFF3C9';x.beginPath();x.arc(64,56,29,Math.PI,0);x.lineTo(93,116);x.lineTo(35,116);x.fill();
   x.fillStyle='#B8102E';x.beginPath();x.arc(100,28,20,0,7);x.fill();return c.toDataURL();
 }catch(e){return ''}})();
+const posters={};
+function poster(big,small,red){ // 弹窗里那张大图。两套颜色轮着来，每弹一次换一次，看着就是在闪
+  const key=big+small+red; if(key in posters)return posters[key];
+  try{
+    const c=document.createElement('canvas');c.width=728;c.height=364;const x=c.getContext('2d'), F='system-ui,"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+    const oval=(cx,cy,rx,ry,t,f)=>{x.fillStyle=f;x.beginPath();x.ellipse(cx,cy,rx,ry,t,0,7);x.fill()};
+    const arch=(l,t,w,h,f)=>{x.fillStyle=f;x.beginPath();x.moveTo(l,t+h);x.lineTo(l,t+w/2);x.arc(l+w/2,t+w/2,w/2,Math.PI,0);x.lineTo(l+w,t+h);x.fill()};
+    x.fillStyle=red?'#C4122F':'#FFC53A';x.fillRect(0,0,728,364);
+    arch(46,44,184,320,'#2E2045');arch(60,58,156,306,'#FFF0B8');
+    oval(118,196,14,40,-.16,'#fff');oval(158,196,14,40,.16,'#fff');oval(118,199,6,27,-.16,'#F4B6C2');oval(158,199,6,27,.16,'#F4B6C2');
+    oval(138,352,52,50,0,'#fff');oval(138,266,54,46,0,'#fff');oval(104,280,10,6,0,'#F4B6C2');oval(172,280,10,6,0,'#F4B6C2');oval(119,264,5.5,8,0,'#3B2350');oval(157,264,5.5,8,0,'#3B2350');
+    x.fillStyle=red?'#FFE27A':'#3B0712';x.textBaseline='middle';
+    let size=140;do{x.font=`800 ${size}px ${F}`;size-=6}while(x.measureText(big).width>430);x.fillText(big,268,150);
+    x.font=`700 46px ${F}`;x.fillText(small,272,264);
+    return posters[key]=c.toDataURL();
+  }catch(e){return posters[key]=''}
+}
 let shown=null;
-function pop(title,text,click,quiet){
+function pop(title,text,click,quiet,image){
   if(!canPop())return;
   try{
     if(shown)shown.close();
-    const n=shown=new Notification(title,{body:text,icon:picture,tag:'kanmen',renotify:!quiet,silent:!!quiet,requireInteraction:!quiet});
+    const o={body:text,icon:picture,tag:'kanmen',renotify:!quiet,silent:quiet||!sound,requireInteraction:!quiet}; if(image)o.image=image;
+    const n=shown=new Notification(title,o);
     n.onclick=()=>{window.focus();n.close();click&&click()};
   }catch(e){}
+}
+
+/* ---------- 小窗：浮在所有窗口最上面的一小块，平时只写一句话，门开了整块变色 ---------- */
+let mini=null;
+const canFloat='documentPictureInPicture' in window;
+async function float(){
+  if(mini){mini.close();return}
+  let w; try{w=await documentPictureInPicture.requestWindow({width:240,height:90})}catch(e){say('小窗没浮出来，再点一次试试');return}
+  mini=w; const d=w.document; d.title='看门铃'; d.documentElement.lang='zh-CN';
+  const st=d.createElement('style'); st.textContent=$('miniskin').textContent; d.head.append(st);
+  d.body.innerHTML='<a target="_blank" rel="noopener"><span><i></i><i></i></span><b></b><small></small></a>';
+  d.querySelector('a').onclick=e=>{
+    if(!call){e.preventDefault();return}
+    if(call.kind==='drill'){e.preventDefault();answer();return}
+    went();
+  };
+  w.addEventListener('pagehide',()=>{mini=null;ready()});
+  w.setInterval(paintMini,1000); paint();
+}
+function paintMini(){
+  if(!mini)return;
+  const d=mini.document, a=d.querySelector('a'), phase=body.dataset.phase, ago=last&&on?Math.max(0,Math.round((Date.now()-last.t)/1000))+' 秒前':'';
+  if(d.body.className!==phase)d.body.className=phase;
+  d.querySelector('b').textContent=call?(call.kind==='drill'?'演习！':'门开了！'):{idle:'没在守',blind:'看不清',closed:'关着',peek:'看着呢',stuck:'关着',open:'门开着'}[phase];
+  d.querySelector('small').textContent=call?'点这里进门':ago;
+  if(call&&call.kind!=='drill')a.href=invite();else a.removeAttribute('href');
 }
 
 /* ---------- 喊人 ---------- */
@@ -316,23 +390,24 @@ function ring(kind){
 }
 function shout(){
   call.pops++;
-  if(call.kind==='drill')pop('演习：真开门就长这样','点我，看看你几秒能赶到',answer);
-  else pop('门开了！点我就进',(name?name+' ':'')+(call.kind==='crowd'?'人数在往上涨':'关门牌刚摘下来'),answer);
+  const red=call.pops%2===1;
+  if(call.kind==='drill')pop('演习：真开门就长这样','点我，看看你几秒能赶到',answer,false,poster('演习！','点我',red));
+  else pop('🔴 门开了！点我就进',(name?name+' ':'')+(call.kind==='crowd'?'人数在往上涨':'关门牌刚摘下来'),answer,false,poster('门开了','点这里进门 →',red));
 }
 function answer(){
   if(!call)return;
   const c=call, used=(Date.now()-c.at)/1000;
   quiet();
   if(c.kind==='drill'){
-    say(`${used.toFixed(1)} 秒赶到。`+(used<15?'只开一分钟的门也够你进。':used<35?'只开一分钟的门勉强够，再快点更稳。':'有点悬，把声音开大一点再演一次？'));
+    say(`${used.toFixed(1)} 秒赶到。`+(used<15?'只开一分钟的门也够你进。':used<35?'只开一分钟的门勉强够，再快点更稳。':'有点悬。把小窗浮出来，再演一次？'));
     if(!on)return start();
   }else{
-    write(`你去敲门了，用了 ${Math.round(used)} 秒`);
+    write(`你去敲门了，用了 ${Math.round(used)} 秒`);after=true;
     const w=window.open(invite(),'_blank'); if(w)w.opener=null; else say('新页面被 Chrome 拦下了，点红色的“进门”');
-    after=true;
   }
   paint();
 }
+function went(){write(`你去敲门了，用了 ${Math.round((Date.now()-call.at)/1000)} 秒`);after=true;quiet();setTimeout(paint)} // 链接自己会开，这里只管收声
 function quiet(){call=null;hush();if(shown){shown.close();shown=null}eye.postMessage({beat:false});icon(false);document.title='看门铃'}
 let after=false;
 
@@ -348,7 +423,7 @@ function hear(m){
   if(m.type==='beat'){
     if(!call)return;
     call.secs++; document.title=call.secs%2?'快进 →':'🔔 门开了';
-    if(call.secs%15===0&&call.pops<6&&call.kind!=='drill')shout();
+    if(call.secs%(call.secs<=40?8:20)===0)shout();   // 头四十秒每八秒弹一次，后面慢一点
     if(call.secs>=(call.kind==='drill'?60:240)){const k=call.kind;quiet();if(k==='drill')say('演习结束。没看见弹窗的话，点开下面那行看看。');paint()}
     return;
   }
@@ -361,6 +436,7 @@ function hear(m){
   }
   if(what==='shut'){write('关门牌挂上了');if(call&&call.kind!=='drill'){quiet();pop('又关上了','这次没赶上也别急，我接着守',null,true)}}
   if(what==='stall'){write('三分钟没人进去，多半又停了');if(call&&call.kind!=='drill')quiet()}
+  if(door.lost===30){write('连着数不到人数');pop('门铃数不到人了','现在只看得到关门牌，牌子一摘我照样喊',null,true)}
   if(door.blind===30){write('看不清门');pop('门铃看不清门了','连不上 DC，看看网络节点',null,true)}
   paint();
 }
@@ -399,9 +475,9 @@ function paint(){
   const T={
     idle:['还没开始守','点“开始守门”，然后去忙你的'],
     blind:looks?['看不清门',last&&last.status===404?'这条邀请链接查不到，看看有没有贴错':'连不上 DC，看看网络节点。我接着试']:['我看一眼……',''],
-    closed:['门关着',''], peek:['关门牌没挂','我数数有没有人进得去'],
+    closed:['门关着',''], peek:['关门牌没挂',last&&!last.n?'可我数不到人数，进不进得去得你自己点一下':'我数数有没有人进得去'],
     stuck:['关门牌没挂，可没人进得去','多半是临时停了，人数一动我就喊你'],
-    open:['门开着',door.top&&Date.now()-door.moved<9e4?'有人在往里进':'还没数到有人进，抓紧试试']
+    open:['门开着',last&&!last.n?'我数不到人数，点一下最准':door.top&&Date.now()-door.moved<9e4?'有人在往里进':'还没数到有人进，抓紧试试']
   }[phase];
   if(call){
     $('say').textContent=call.kind==='drill'?'演习！':'门开了，快进！';
@@ -411,7 +487,7 @@ function paint(){
   $('go').hidden=!(call||(on&&phase==='open')||after); if(!call&&!$('go').hidden){$('go').href=invite();$('go').textContent='进门'}
   $('start').textContent=on?(after?'进去啦，收工':'收工'):'开始守门'; $('start').className=on&&!after?'':'main';
   $('drill').hidden=!!call; $('start').hidden=!!call;
-  ready(); $('which').textContent=name||code||'（还没有）';
+  ready(); paintMini(); $('which').textContent=name||code||'（还没有）';
 }
 function tail(t){
   const s=on&&last&&last.ok&&!door.blind?[t,`${Math.max(0,Math.round((Date.now()-last.t)/1000))} 秒前看过`,last.n?`${last.n.toLocaleString('zh-CN')} 人`:''].filter(Boolean).join(' · '):t;
@@ -425,8 +501,10 @@ function ready(){
   else if(asking){p.textContent='Chrome 正在左上角问你，点“允许”。没看见就点网址左边的小图标，打开“通知”';p.className='no'}
   else p.textContent='开始守门时会问你，点“允许”';
   const s=$('r-snd'), live=ac&&ac.state==='running';
-  s.className=sound&&live?'ok':''; s.textContent=!sound?'不出声，只弹窗':live?'门开了会响':'点一下页面才响得了';
-  $('snd').textContent=sound?'关掉':'打开';
+  s.className=sound&&live?'ok':''; s.textContent=!sound?'现在不出声，全靠看。':live?'门开了会叮咚。':'会叮咚，不过要先点一下页面。';
+  $('snd').textContent=sound?'关掉声音':'打开声音';
+  $('l-mini').hidden=!canFloat; $('mini').textContent=mini?'收起来':'浮出来';
+  $('l-mini').querySelector('span').textContent=mini?'拖到屏幕右上角去，免得被弹窗盖住':'浮在所有窗口最上面，门一开就整块变红';
 }
 let asking=false;
 const unset=()=>'Notification' in window&&Notification.permission==='default';
@@ -440,10 +518,11 @@ async function allow(){ // 问归问，不耽误守门：有时 Chrome 把询问
 $('start').onclick=async()=>{ if(on){say(after?'恭喜进门！':'');return stop()} say('');allow();start() };
 $('drill').onclick=async()=>{
   if(unset()){say('先点“允许”，点完马上开始演习');await allow();if(unset())return say('弹窗还没允许，演不了。点网址左边的小图标，打开“通知”')}
-  wake(); $('drill').disabled=true; say('五秒后响。快切到别的窗口去，看它喊不喊得动你');
+  wake(); $('drill').disabled=true; say('五秒后弹。快切到别的窗口去，看它跳不跳得进你眼里');
   later(window.__gap?600:5000,()=>{$('drill').disabled=false;say('');if(!call)ring('drill')});
 };
-$('go').onclick=e=>{ if(call&&call.kind==='drill'){e.preventDefault();return answer()} if(call){write(`你去敲门了，用了 ${Math.round((Date.now()-call.at)/1000)} 秒`);after=true;quiet();setTimeout(paint)} };
+$('go').onclick=e=>{ if(call&&call.kind==='drill'){e.preventDefault();return answer()} if(call)went() };
+$('mini').onclick=float;
 $('snd').onclick=()=>{sound=!sound;keep.set('sound',sound);wake();if(!sound)hush();else chime(2);ready()};
 $('swap').onclick=()=>{if(on)stop();$('pick').hidden=false;$('link').value='';$('link').focus()};
 $('pick').onsubmit=async e=>{
