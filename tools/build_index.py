@@ -176,7 +176,7 @@ DISPLAY_NAME = {
 # 是把这个位置取消了。2026-09-02 犯过一次，别再犯。
 # 它固定排最后一格，以后新开任何货架都排在它前面（下面那行强制兜住）。
 CAT_ORDER = ["哄睡", "摸鱼", "小游戏", "小卡", "购物车", "博物馆", "小科普",
-             "打捞机", "显影", "盲盒"]
+             "打捞机", "盲盒"]
 CAT_ORDER = [c for c in CAT_ORDER if c != "盲盒"] + ["盲盒"]
 # 平铺、没有抽屉的顶层。pluto 是 2026-09-19 开的，一级到底，
 # 不要给它建抽屉。
@@ -259,7 +259,7 @@ PHONE_ORDER = [
 SHELF_EN = {
     "哄睡": "lullaby", "摸鱼": "slacking off", "小游戏": "games",
     "小卡": "cards", "购物车": "cart", "博物馆": "museum",
-    "小科普": "explainers", "打捞机": "salvage", "显影": "developing",
+    "小科普": "explainers", "打捞机": "salvage",
     "盲盒": "lucky bag",
 }
 
